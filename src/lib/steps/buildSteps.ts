@@ -1,6 +1,6 @@
 import type { Region } from "@/lib/pipeline/types";
 import type { Swatch } from "@/lib/paint/palette";
-import { colourName } from "./colourName";
+import { colourName, distinctNames } from "./colourName";
 
 export type Medium = "acrylic" | "oil" | "gouache" | "watercolour";
 
@@ -221,28 +221,6 @@ export function buildSteps(
   const names = distinctNames(baseNames, ordered.map((g) => g.l));
   names.forEach((n, i) => (steps[i + 1].name = n));
   return steps;
-}
-
-/**
- * Tells apart steps that would share a name by lightness: of two, the
- * darker gets "darker" and the lighter "lighter"; of three, the middle one
- * keeps the plain name. More than three fall back to numbers.
- */
-function distinctNames(names: string[], lightness: number[]): string[] {
-  const out = [...names];
-  const seen = new Map<string, number[]>();
-  names.forEach((n, i) => seen.set(n, [...(seen.get(n) ?? []), i]));
-  for (const [name, idx] of seen) {
-    if (idx.length < 2) continue;
-    const dark = [...idx].sort((p, q) => lightness[p] - lightness[q] || p - q);
-    if (idx.length <= 3) {
-      out[dark[0]] = `${name}, darker`;
-      out[dark[dark.length - 1]] = `${name}, lighter`;
-    } else {
-      dark.forEach((i, k) => (out[i] = `${name} ${k + 1}`));
-    }
-  }
-  return out;
 }
 
 function mergeGroups(p: Group, q: Group): Group {

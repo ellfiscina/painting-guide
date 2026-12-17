@@ -13,3 +13,4 @@ export {
   type RecipeOptions,
 } from "./recipe";
 export { buildPalette, withSwatchColours, DEFAULT_PALETTE_OPTIONS, type Swatch, type PaletteOptions } from "./palette";
+export { shortPaintNames, recipeText } from "./describe";

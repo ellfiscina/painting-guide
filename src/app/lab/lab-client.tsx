@@ -1,138 +1,28 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import type {
-  PipelineRequest,
-  PipelineResponse,
-  PipelineResult,
-  PipelineSettings,
-} from "@/workers/pipeline.protocol";
-import { STAGES } from "@/workers/pipeline.protocol";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import type { PipelineResult, PipelineSettings } from "@/workers/pipeline.protocol";
+import { usePipeline, type Photo } from "@/components/use-pipeline";
+import { DEFAULT_PIPELINE_SETTINGS, STAGES } from "@/workers/pipeline.protocol";
 import { PalettePanel, usePaintSets } from "./palette-panel";
 import { StepPlayer } from "./step-player";
 
-const DEFAULTS: Omit<PipelineSettings, "paintSet"> = {
-  smoother: "kuwahara",
-  palette: "kmeans",
-  slicSize: 12,
-  bandwidth: 0.05,
-  k: 8, radius: 4, minAreaPercent: 0.25, tolerance: 1.5, sketchAreaPercent: 1, seed: 1, medium: "acrylic" };
+const DEFAULTS: Omit<PipelineSettings, "paintSet"> = { ...DEFAULT_PIPELINE_SETTINGS, k: 8, medium: "acrylic" };
 type BaseSettings = Omit<PipelineSettings, "paintSet">;
 const DEBOUNCE_MS = 120;
-/** A run longer than this is treated as a dead worker. */
-const WORKER_TIMEOUT_MS = 20_000;
-
-type Photo = { key: string; file: Blob; name: string };
 
 export function LabClient() {
-  const workerRef = useRef<Worker | null>(null);
   const [base, setBase] = useState<BaseSettings>(DEFAULTS);
   const sets = usePaintSets();
   const paintSet = sets.current;
   const settings: PipelineSettings = useMemo(() => ({ ...base, paintSet }), [base, paintSet]);
   const [photo, setPhoto] = useState<Photo | null>(null);
-  const [result, setResult] = useState<PipelineResult | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const pipeline = usePipeline(photo, settings, DEBOUNCE_MS);
+  const result = pipeline.result;
+  const busy = pipeline.busy;
+  const [loadError, setError] = useState<string | null>(null);
+  const error = loadError ?? pipeline.error;
   const [gallery, setGallery] = useState<string[] | null>(null);
-
-  // One request in flight; while busy, only the latest pending one is kept.
-  const inFlight = useRef<PipelineRequest | null>(null);
-  const pending = useRef<PipelineRequest | null>(null);
-  const workerHas = useRef<string | null>(null); // imageKey the worker holds
-  const nextId = useRef(1);
-
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const restart = useRef<() => void>(() => {});
-
-  const send = useCallback((req: PipelineRequest) => {
-    const worker = workerRef.current;
-    if (!worker) return;
-    if (inFlight.current) {
-      pending.current = req;
-      return;
-    }
-    inFlight.current = req;
-    setBusy(true);
-    // Send the file only when the worker does not hold this photo yet.
-    worker.postMessage(workerHas.current === req.imageKey ? { ...req, file: undefined } : req);
-    workerHas.current = req.imageKey;
-    // Safari may kill a worker that runs out of memory without any error
-    // event; without this the page would say "Working…" forever.
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(() => restart.current(), WORKER_TIMEOUT_MS);
-  }, []);
-
-  useEffect(() => {
-    const settle = () => {
-      if (timer.current) clearTimeout(timer.current);
-      timer.current = null;
-      const next = pending.current;
-      pending.current = null;
-      if (next) send(next);
-      else setBusy(false);
-    };
-    let worker: Worker;
-    const start = () => {
-      worker = new Worker(new URL("../../workers/pipeline.worker.ts", import.meta.url), {
-        type: "module",
-      });
-      workerRef.current = worker;
-      workerHas.current = null;
-      worker.onmessage = (e: MessageEvent<PipelineResponse>) => {
-        const res = e.data;
-        const sent = inFlight.current;
-        inFlight.current = null;
-        if (res.type === "result") {
-          setResult(res);
-          setError(null);
-        } else if (res.needsFile) {
-          workerHas.current = null; // retry with the file
-          if (!pending.current) pending.current = sent;
-        } else {
-          setError(res.message);
-        }
-        settle();
-      };
-      worker.onerror = (e) => {
-        inFlight.current = null;
-        workerHas.current = null;
-        setError(e.message || "Worker failed");
-        settle();
-      };
-    };
-    restart.current = () => {
-      worker.terminate();
-      inFlight.current = null;
-      start();
-      setError("This took too long and was stopped. Try fewer colours or a smaller photo.");
-      settle();
-    };
-    start();
-    return () => {
-      if (timer.current) clearTimeout(timer.current);
-      worker.terminate();
-      workerRef.current = null;
-      inFlight.current = null;
-      pending.current = null;
-      workerHas.current = null;
-    };
-  }, [send]);
-
-  // Run the pipeline when the photo or settings change (debounced for sliders).
-  useEffect(() => {
-    if (!photo) return;
-    const t = setTimeout(() => {
-      send({
-        type: "run",
-        requestId: nextId.current++,
-        imageKey: photo.key,
-        file: photo.file,
-        settings,
-      });
-    }, DEBOUNCE_MS);
-    return () => clearTimeout(t);
-  }, [photo, settings, send]);
 
   useEffect(() => {
     // Built-in samples ship with the site; test-images/ exist only in dev.

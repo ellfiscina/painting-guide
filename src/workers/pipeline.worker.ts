@@ -6,6 +6,7 @@
 import { buildPalette, paintSetKey, watercolourSet, withSwatchColours, type Swatch } from "@/lib/paint";
 import {
   clusterMeans,
+  isFullCrop,
   cleanRegions,
   kuwahara,
   loadImage,
@@ -41,6 +42,7 @@ import { buildSteps, isOpaque, type LayerRegion, type Step } from "@/lib/steps";
 
 type Cached<T> = { key: string; value: T } | null;
 
+let photo: Cached<Blob> = null;
 let image: Cached<RgbaImage> = null;
 let smoothed: Cached<RgbaImage> = null;
 let quantized: Cached<QuantizeResult> = null;
@@ -84,13 +86,19 @@ async function handle(req: PipelineRequest): Promise<PipelineResponse> {
   const t0 = performance.now();
   const timings = {} as StageTimings;
 
-  if (image?.key !== req.imageKey && !req.file) {
+  if (req.file) photo = { key: req.imageKey, value: req.file };
+  if (photo?.key !== req.imageKey) {
     return { type: "error", requestId: req.requestId, needsFile: true, message: "Photo not loaded" };
   }
-  image = await stage(image, req.imageKey, () => loadImage(req.file!), (ms) => (timings.load = ms));
+  // Every later stage is keyed by the photo and its crop.
+  const imageKey = isFullCrop(s.crop)
+    ? req.imageKey
+    : `${req.imageKey}|crop${[s.crop!.x, s.crop!.y, s.crop!.w, s.crop!.h].map((v) => v.toFixed(4)).join(",")}`;
+  const file = photo.value;
+  image = await stage(image, imageKey, () => loadImage(file, undefined, undefined, s.crop), (ms) => (timings.load = ms));
 
   const kSmooth =
-    s.smoother === "slic" ? `${req.imageKey}|slic${s.slicSize}` : `${req.imageKey}|r${s.radius}`;
+    s.smoother === "slic" ? `${imageKey}|slic${s.slicSize}` : `${imageKey}|r${s.radius}`;
   smoothed = await stage(
     smoothed,
     kSmooth,
@@ -126,9 +134,9 @@ async function handle(req: PipelineRequest): Promise<PipelineResponse> {
     targets,
     kClean,
     () => {
-      photoSmoothed = photoSmoothed?.key === req.imageKey
+      photoSmoothed = photoSmoothed?.key === imageKey
         ? photoSmoothed
-        : { key: req.imageKey, value: kuwahara(image!.value, SWATCH_RADIUS) };
+        : { key: imageKey, value: kuwahara(image!.value, SWATCH_RADIUS) };
       return clusterMeans(recount(quantized!.value.clusters, c.labels), c.labels, photoSmoothed.value);
     },
     (ms) => (timings.swatch = ms),
@@ -188,11 +196,14 @@ async function handle(req: PipelineRequest): Promise<PipelineResponse> {
   const tr = performance.now();
   // Merged clusters share one swatch, so blocks show exactly the palette.
   const painted = withSwatchColours(clusters, palette.value);
+  const swatchOf = new Map<number, string>();
+  for (const sw of palette.value) for (const ci of sw.clusters) swatchOf.set(ci, sw.id);
   const blocks = renderClusters(c.labels, c.width, c.height, painted);
   const layers: LayerRegion[] = c.regions.map((r, i) => ({
     id: r.id,
     ...outlines!.value[i],
     hex: painted[r.cluster].hex.toUpperCase(),
+    swatchId: swatchOf.get(r.cluster),
   }));
   const valueMap = renderValues(c.labels, c.width, c.height, values.value);
   timings.render = Math.round(performance.now() - tr);

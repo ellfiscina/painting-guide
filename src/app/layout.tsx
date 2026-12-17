@@ -14,7 +14,7 @@ const dmSans = DM_Sans({
 });
 
 export const metadata: Metadata = {
-  title: "Painting Guide",
+  title: "Paint Guide",
   description: "Paint from a reference photo, one colour layer at a time.",
 };
 

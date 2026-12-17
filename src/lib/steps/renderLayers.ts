@@ -12,6 +12,8 @@ export type LayerRegion = {
   d: string;
   /** Palette colour of the region. */
   hex: string;
+  /** The palette swatch the region is painted with. */
+  swatchId?: string;
 };
 
 export type LayerStyle = {
@@ -43,7 +45,7 @@ export const DEFAULT_LAYER_STYLE: LayerStyle = {
 
 export type LayerState = "done" | "current" | "future";
 
-/** One SVG <path>. Stroke widths are screen px: use vector-effect="non-scaling-stroke". */
+/** One SVG <path>. Stroke widths are screen px (the app's SceneSvg converts them to user units). */
 export type LayerPath = {
   key: string;
   d: string;
@@ -123,4 +125,71 @@ export function renderLayers(
   }
   scene.paths = [...fills, ...pencil, ...outline];
   return scene;
+}
+
+export type HighlightStyle = {
+  accent: string;
+  dash: string;
+  /** Selected outline width in screen px. */
+  width: number;
+  /** Opacity of the regions that are not selected. */
+  dim: number;
+  /** Thin line around every region, so dimmed shapes stay readable. */
+  line: string;
+  lineWidth: number;
+  paper: string;
+};
+
+export const DEFAULT_HIGHLIGHT_STYLE: HighlightStyle = {
+  accent: "#C4553A",
+  dash: "8 6",
+  width: 3,
+  dim: 0.3,
+  line: "#2A2420",
+  lineWidth: 0.75,
+  paper: "#FFFFFF",
+};
+
+/**
+ * The colour blocks with one palette colour picked out: its regions are
+ * drawn in full with a dashed accent outline, every other region is faded
+ * towards the paper and keeps a thin line. With no selection (null), all
+ * blocks are drawn in full.
+ */
+export function highlightLayers(
+  regions: LayerRegion[],
+  swatchId: string | null,
+  frame: { width: number; height: number },
+  style: Partial<HighlightStyle> = {},
+): LayerScene {
+  const s = { ...DEFAULT_HIGHLIGHT_STYLE, ...style };
+  const fills: LayerPath[] = [];
+  const lines: LayerPath[] = [];
+  const outline: LayerPath[] = [];
+  for (const r of regions) {
+    const picked = swatchId === null || r.swatchId === swatchId;
+    const state: LayerState = swatchId !== null && picked ? "current" : "done";
+    const key = String(r.id);
+    if (r.fill) {
+      const fill = picked ? r.hex : fade(r.hex, s.paper, s.dim);
+      fills.push({ key, d: r.fill, state, fill, stroke: fill, strokeWidth: 1 });
+    }
+    if (!r.d || swatchId === null) continue;
+    if (picked) {
+      outline.push({
+        key: `${key}:outline`, d: r.d, state, fill: "none",
+        stroke: s.accent, strokeWidth: s.width, strokeDasharray: s.dash,
+      });
+    } else {
+      lines.push({ key: `${key}:line`, d: r.d, state, fill: "none", stroke: s.line, strokeWidth: s.lineWidth });
+    }
+  }
+  return { width: frame.width, height: frame.height, background: s.paper, paths: [...fills, ...lines, ...outline] };
+}
+
+/** Mixes `hex` towards `paper`, keeping `amount` of the colour. */
+function fade(hex: string, paper: string, amount: number): string {
+  const ch = (h: string, i: number) => parseInt(h.slice(1 + 2 * i, 3 + 2 * i), 16);
+  const out = [0, 1, 2].map((i) => Math.round(ch(hex, i) * amount + ch(paper, i) * (1 - amount)));
+  return `#${out.map((v) => v.toString(16).padStart(2, "0")).join("").toUpperCase()}`;
 }

@@ -20,6 +20,8 @@ import {
   renamePaint,
   setPaintColour,
   usefulPaints,
+  shortPaintNames,
+  recipeText,
   type PaintSet,
 } from ".";
 import { rgbToOklab } from "@/lib/pipeline/colour";
@@ -235,5 +237,26 @@ describe("custom paint sets", () => {
     expect(set.paints.map((p) => p.id)).toEqual(STARTER_SET.paints.map((p) => p.id));
     expect(parsePaintSet("nope")).toBeNull();
     expect(parsePaintSet({ id: "x", name: "x" })).toBeNull();
+  });
+});
+
+describe("recipe words", () => {
+  it("uses the last word of each paint name, or the full name when two clash", () => {
+    const names = shortPaintNames(EXTENDED_SET.paints);
+    expect(names.get("yellow")).toBe("primary yellow");
+    expect(names.get("ochre")).toBe("ochre");
+    expect(names.get("white")).toBe("white");
+    expect(names.get("blue")).toBe("ultramarine blue");
+    expect(names.get("cerulean")).toBe("cerulean blue");
+    expect(names.get("water")).toBe("water");
+  });
+
+  it("writes parts and a touch", () => {
+    const names = shortPaintNames(STARTER_SET.paints);
+    const text = recipeText(
+      { parts: [{ paintId: "yellow", amount: 2 }, { paintId: "blue", amount: 1 }, { paintId: "red", amount: 0.25 }], resultHex: "#4E6B44", deltaE: 2, quality: "good" },
+      names,
+    );
+    expect(text).toBe("2 yellow · 1 blue · touch of red");
   });
 });

@@ -3,7 +3,7 @@ import { converter, formatHex } from "culori";
 import type { Region } from "@/lib/pipeline/types";
 import type { Swatch } from "@/lib/paint/palette";
 import { STARTER_SET, watercolourSet } from "@/lib/paint/paints";
-import { buildSteps, colourName, renderLayers, type Medium } from ".";
+import { applyRenames, buildSteps, colourName, highlightLayers, renderLayers, stepColour, swatchNames, type Medium } from ".";
 
 const toOklab = converter("oklab");
 
@@ -222,5 +222,65 @@ describe("watercolourSet", () => {
     const set = watercolourSet(STARTER_SET);
     expect(set.paints.map((p) => p.id)).toEqual(["water", "yellow", "red", "blue", "black"]);
     expect(set.id).not.toBe(STARTER_SET.id);
+  });
+});
+
+describe("highlightLayers", () => {
+  const regs = [0, 1, 2].map((id) => ({
+    id, fill: `M${id} 0Z`, d: `M${id} 1Z`, hex: "#3C5A2E", swatchId: id === 2 ? "b" : "a",
+  }));
+  const frame = { width: 100, height: 50 };
+
+  it("draws every block in full when nothing is picked", () => {
+    const scene = highlightLayers(regs, null, frame);
+    expect(scene.paths.map((p) => p.fill)).toEqual(["#3C5A2E", "#3C5A2E", "#3C5A2E"]);
+  });
+
+  it("fades the other colours and outlines the picked one in the accent", () => {
+    const scene = highlightLayers(regs, "b", frame);
+    const fills = scene.paths.filter((p) => p.fill !== "none");
+    expect(fills.find((p) => p.key === "2")!.fill).toBe("#3C5A2E");
+    const faded = fills.find((p) => p.key === "0")!.fill;
+    expect(faded).not.toBe("#3C5A2E");
+    // Faded towards white: every channel is lighter.
+    expect(parseInt(faded.slice(1, 3), 16)).toBeGreaterThan(0x3c);
+    const last = scene.paths.at(-1)!;
+    expect(last).toMatchObject({ key: "2:outline", stroke: "#C4553A", fill: "none" });
+    expect(last.strokeDasharray).toBeTruthy();
+  });
+});
+
+describe("swatchNames", () => {
+  it("names each swatch and tells apart those that share a name", () => {
+    const names = swatchNames([swatch(0, "#3C5A2E"), swatch(1, "#3E5C30"), swatch(2, "#8FA6C8")]);
+    expect(names.get("2")).toBe(colourName("#8FA6C8"));
+    expect(names.get("0")).not.toBe(names.get("1"));
+    expect(new Set(names.values()).size).toBe(3);
+  });
+});
+
+describe("applyRenames", () => {
+  const steps = buildSteps(regions([30, 10, 8, 40, 9, 3]), palette, "acrylic");
+  const paint = steps.find((s) => s.kind === "paint")!;
+  const renames = { [paint.id]: { name: "Sky", colour: stepColour(paint, palette)! } };
+
+  it("keeps a name on its step", () => {
+    expect(applyRenames(steps, palette, renames).get(paint.id)).toBe("Sky");
+  });
+
+  it("moves a name to the step with the nearest colour after a rebuild", () => {
+    // Same colours, new cluster numbering: every step id changes.
+    const shifted = palette.map((s, i) => ({ ...s, id: String(i + 10), clusters: [i + 10] }));
+    const regs = regions([30, 10, 8, 40, 9, 3]).map((r) => ({ ...r, cluster: r.cluster + 10 }));
+    const rebuilt = buildSteps(regs, shifted, "acrylic");
+    const names = applyRenames(rebuilt, shifted, renames);
+    const named = rebuilt.find((s) => names.get(s.id) === "Sky")!;
+    expect(named).toBeDefined();
+    expect(stepColour(named, shifted)).toEqual(stepColour(paint, palette));
+  });
+
+  it("drops a name when no step is close in colour", () => {
+    const far = { x: { name: "Moon", colour: { l: 0.5, a: 0.3, b: -0.3 } } };
+    expect(applyRenames(steps, palette, far).size).toBe(0);
   });
 });

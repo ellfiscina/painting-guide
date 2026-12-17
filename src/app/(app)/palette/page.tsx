@@ -1,0 +1,120 @@
+"use client";
+
+import Link from "next/link";
+import { useMemo } from "react";
+import { recipeText, shortPaintNames, watercolourSet } from "@/lib/paint";
+import { highlightLayers, isOpaque, swatchNames } from "@/lib/steps";
+import { RecipeEquation } from "@/components/paints";
+import { useProjectWithPhoto } from "@/components/project";
+import { useSavePalette } from "@/components/save-palette";
+import { ArrowLeft, ArrowRight, Button, Fit, IconLink, PipelineError, SceneSvg, Screen, Title, Working } from "@/components/ui";
+
+export default function PalettePage() {
+  const project = useProjectWithPhoto();
+  const result = project?.pipeline.result ?? null;
+  const save = useSavePalette();
+
+  const names = useMemo(() => (result ? swatchNames(result.palette) : new Map<string, string>()), [result]);
+  // Recipes for watercolour use water in place of white.
+  const set = project && (isOpaque(project.settings.medium) ? project.sets.current : watercolourSet(project.sets.current));
+  const paints = useMemo(() => new Map((set?.paints ?? []).map((p) => [p.id, p])), [set]);
+  const short = useMemo(() => shortPaintNames(set?.paints ?? []), [set]);
+
+  const palette = result?.palette ?? [];
+  // Nothing picked: every colour at full strength. Tap a colour to pick it out, tap again to clear.
+  const selectedId = project?.selected && palette.some((s) => s.id === project.selected) ? project.selected : null;
+  const swatch = palette.find((s) => s.id === selectedId);
+
+  const scene = useMemo(
+    () => (result ? highlightLayers(result.layers, selectedId, { width: result.width, height: result.height }) : null),
+    [result, selectedId],
+  );
+  const regionSwatch = useMemo(() => new Map((result?.layers ?? []).map((r) => [String(r.id), r.swatchId])), [result]);
+
+  if (!project) return null;
+  const working = project.pipeline.busy || !project.pipeline.fresh;
+  const many = palette.length > 8;
+  const size = many ? 56 : 72;
+
+  return (
+    <Screen
+      bar={<>
+        <IconLink href="/setup" label="Back"><ArrowLeft /></IconLink>
+        <Title>Your palette</Title>
+        <div className="flex-1" />
+        <Button size="md" onClick={save.save} disabled={!save.ready}>Save palette</Button>
+      </>}
+      className="gap-10 portrait:flex-col portrait:gap-6"
+    >
+      <section className="relative flex min-h-0 min-w-0 flex-1 rounded-[28px] bg-surface p-[30px]">
+        {result && scene ? (
+          <Fit aspect={result.width / result.height}>
+            <SceneSvg scene={scene} className="cursor-pointer rounded-2xl"
+              onPick={(key) => {
+                const id = regionSwatch.get(key.split(":")[0]);
+                if (id) project.select(id === selectedId ? null : id);
+              }} />
+            <Working show={working && !project.pipeline.error} />
+          </Fit>
+        ) : <Working show={!project.pipeline.error} />}
+        <PipelineError busy={project.pipeline.busy} error={project.pipeline.error} />
+      </section>
+
+      <aside className="flex w-[434px] shrink-0 flex-col gap-7 portrait:w-full portrait:flex-none">
+        <ul className={`grid min-h-0 overflow-y-auto px-1 pt-1 portrait:grid-cols-8 ${many ? "grid-cols-5 gap-x-3 gap-y-3" : "grid-cols-4 gap-x-6 gap-y-5"}`} aria-label="Colours">
+          {palette.map((s) => {
+            const on = s.id === selectedId;
+            return (
+              <li key={s.id}>
+                <button type="button" onClick={() => project.select(on ? null : s.id)} aria-pressed={on}
+                  className="flex w-full flex-col items-center gap-2.5">
+                  <span className={`relative rounded-full border border-ink/10 transition-shadow ${on ? "ring-4 ring-accent" : ""}`}
+                    style={{ width: size, height: size, background: s.hex }}>
+                    {s.recipe.quality === "cannot-match" && <Warn className="absolute -right-1 -top-1" />}
+                  </span>
+                  <span className={`line-clamp-2 text-center text-[13px] leading-tight ${on ? "font-semibold text-ink" : "text-muted"}`}>
+                    {names.get(s.id)}
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+
+        {!swatch && palette.length > 0 && (
+          <div className="flex shrink-0 items-center gap-4 rounded-[28px] bg-surface p-7 text-[17px] text-muted">
+            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full border-2 border-dashed border-line text-xl" aria-hidden>☝</span>
+            Tap a colour to see its mix
+          </div>
+        )}
+
+        {swatch && (
+          <div className="flex shrink-0 flex-col gap-5 rounded-[28px] bg-surface p-7">
+            <h2 className="text-[30px] leading-tight">{names.get(swatch.id)}</h2>
+            <RecipeEquation recipe={swatch.recipe} paints={paints} names={short} />
+            <p className="flex items-center gap-2 text-[15px] text-muted">
+              {swatch.recipe.quality === "cannot-match" && <Warn />}
+              {swatch.recipe.quality === "cannot-match"
+                ? "Closest mix. Your paints can't quite reach this colour."
+                : recipeText(swatch.recipe, short)}
+              {swatch.recipe.quality === "close" && <span title="Close, not exact">≈</span>}
+            </p>
+          </div>
+        )}
+
+        <div className="flex-1" />
+        <Link href="/paint"
+          className="flex min-h-14 shrink-0 items-center justify-center gap-2 rounded-full bg-accent text-[17px] font-medium text-surface hover:brightness-95">
+          Start painting <ArrowRight />
+        </Link>
+      </aside>
+    </Screen>
+  );
+}
+
+function Warn({ className = "" }: { className?: string }) {
+  return (
+    <span role="img" aria-label="No close mix" title="No close mix with your paints"
+      className={`flex h-6 w-6 items-center justify-center rounded-full bg-accent text-[13px] font-bold text-surface ${className}`}>!</span>
+  );
+}

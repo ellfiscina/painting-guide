@@ -12,8 +12,7 @@ function fakeDeps(width: number, height: number) {
       const ctx = {
         imageSmoothingEnabled: false,
         imageSmoothingQuality: "low",
-        drawImage: (_src: unknown, x: number, y: number, dw: number, dh: number) =>
-          record.draws.push([x, y, dw, dh]),
+        drawImage: (_src: unknown, ...args: number[]) => record.draws.push(args),
         getImageData: (_x: number, _y: number, gw: number, gh: number) => ({
           width: gw,
           height: gh,
@@ -45,6 +44,15 @@ describe("loadImage", () => {
     const { deps, canvases } = fakeDeps(4000, 3000);
     await loadImage(new Blob(), 600, deps);
     expect(canvases.map((c) => c.width)).toEqual([2000, 1000, 600]);
+  });
+
+  it("cuts out the crop in the first draw and fits the crop to 600 px", async () => {
+    const { deps, canvases } = fakeDeps(4000, 3000);
+    const img = await loadImage(new Blob(), 600, deps, { x: 0.5, y: 0, w: 0.5, h: 1 });
+    expect([img.width, img.height]).toEqual([400, 600]);
+    expect(canvases[0].draws[0].slice(0, 4)).toEqual([2000, 0, 2000, 3000]);
+    // Later draws read the whole of the previous step.
+    expect(canvases[1].draws[0].slice(0, 4)).toEqual([0, 0, canvases[0].width, canvases[0].height]);
   });
 
   it("keeps small photos at their size and closes the bitmap", async () => {

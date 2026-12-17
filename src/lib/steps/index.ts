@@ -9,13 +9,17 @@ export {
   type StepKind,
   type StepOptions,
 } from "./buildSteps";
-export { colourName } from "./colourName";
+export { colourName, swatchNames } from "./colourName";
 export {
   renderLayers,
+  highlightLayers,
   DEFAULT_LAYER_STYLE,
+  DEFAULT_HIGHLIGHT_STYLE,
+  type HighlightStyle,
   type LayerPath,
   type LayerRegion,
   type LayerScene,
   type LayerState,
   type LayerStyle,
 } from "./renderLayers";
+export { applyRenames, stepColour, CARRY_DISTANCE, type StepRename } from "./names";
