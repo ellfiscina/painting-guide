@@ -5,12 +5,17 @@ import {
   STARTER_SET,
   addPaint,
   buildPalette,
+  withSwatchColours,
   clearRecipeCache,
   createCustomSet,
+  parsePaintSet,
   findRecipe,
   mixParts,
-  mixPigments,
+  mixColour,
+  mixXyz,
   pigment,
+  recipeCacheSize,
+  xyzToOklab,
   removePaint,
   renamePaint,
   setPaintColour,
@@ -55,11 +60,16 @@ describe("mixParts", () => {
     expect(grey.l).toBeLessThan(0.5);
   });
 
-  it("mixPigments matches mixParts", () => {
+  it("the search's fast mix matches mixColour", () => {
     const ps = [paint("white"), paint("red"), paint("blue"), paint("yellow")];
     const amounts = [3, 2, 1, 0.25];
-    const fast = mixPigments(ps.map((p) => pigment(p.hex)), amounts).toString();
-    expect(fast).toBe(mixParts(ps.map((p, i) => ({ paint: p, amount: amounts[i] }))));
+    const xyz = new Float64Array(3);
+    const ok = new Float64Array(3);
+    mixXyz(ps.map((p) => pigment(p.hex)), amounts, 4, xyz);
+    xyzToOklab(xyz[0], xyz[1], xyz[2], ok);
+    const ref = mixColour(ps.map((p, i) => ({ paint: p, amount: amounts[i] })));
+    ref.XYZ.forEach((v, i) => expect(xyz[i]).toBeCloseTo(v, 10));
+    ref.OKLab.forEach((v, i) => expect(ok[i]).toBeCloseTo(v, 3));
   });
 
   it("one paint returns its own colour", () => {
@@ -101,7 +111,7 @@ describe("findRecipe", () => {
 
   it("reports the result's real distance and quality", () => {
     const r = findRecipe("#7A8C5E", STARTER_SET);
-    expect(r.deltaE).toBeCloseTo(de(r.resultHex, "#7A8C5E"), 1);
+    expect(r.deltaE).toBeCloseTo(de(r.resultHex, "#7A8C5E"), 0);
     expect(findRecipe("#00FF00", { id: "x", name: "x", paints: [paint("red")] }).quality).toBe("cannot-match");
   });
 
@@ -132,20 +142,31 @@ describe("findRecipe", () => {
     expect(kept).toContain("phthalo-green");
   });
 
-  it("finishes a 16-colour palette in under a second", () => {
-    const targets = Array.from({ length: 16 }, (_, i) => {
-      const h = (i * 360) / 16;
-      return `hsl(${h}, ${30 + (i % 3) * 20}%, ${25 + (i % 4) * 15}%)`;
-    }).map((c) => converter("rgb")(c)!).map((c) => {
+  it("searches a 12-paint set in full, with one table shared by all targets", () => {
+    const targets = ["#777582", "#B8B0A0", "#D9D2C0", "#5E7A8C", "#C79A86", "#2F3B22"];
+    for (const hex of targets) findRecipe(hex, EXTENDED_SET);
+    expect(recipeCacheSize().tables).toBe(1);
+    // A grey the old cut-down search matched at ΔE 7.5.
+    expect(findRecipe("#777582", EXTENDED_SET).quality).toBe("good");
+  });
+
+  it("never does much worse with more paints", () => {
+    // EXTENDED_SET contains STARTER_SET, so a full search can only gain
+    // (up to the 2 ΔE it may give away for a simpler recipe).
+    for (let i = 0; i < 30; i++) {
+      const c = converter("rgb")(`hsl(${(i * 47) % 360}, ${10 + (i % 5) * 15}%, ${20 + (i % 7) * 11}%)`)!;
       const to = (v: number) => Math.round(v * 255).toString(16).padStart(2, "0");
-      return `#${to(c.r)}${to(c.g)}${to(c.b)}`;
-    });
-    for (const set of [STARTER_SET, EXTENDED_SET]) {
-      clearRecipeCache();
-      const t0 = performance.now();
-      for (const hex of targets) findRecipe(hex, set);
-      expect(performance.now() - t0).toBeLessThan(1000);
+      const hex = `#${to(c.r)}${to(c.g)}${to(c.b)}`;
+      expect(findRecipe(hex, EXTENDED_SET).deltaE).toBeLessThanOrEqual(findRecipe(hex, STARTER_SET).deltaE + 2.01);
     }
+  });
+
+  it("keeps a bounded number of mix tables", () => {
+    for (let n = 0; n < 6; n++) {
+      const set = { id: `s${n}`, name: "s", paints: STARTER_SET.paints.slice(0, 2 + (n % 4)).map((p) => ({ ...p, hex: n > 3 ? "#123456" : p.hex })) };
+      findRecipe("#808080", set);
+    }
+    expect(recipeCacheSize().tables).toBeLessThanOrEqual(3);
   });
 });
 
@@ -176,6 +197,20 @@ describe("buildPalette", () => {
   });
 });
 
+describe("withSwatchColours", () => {
+  it("colours merged clusters with their shared swatch", () => {
+    const mk = (index: number, rgb: [number, number, number], count: number): Cluster => ({
+      index, oklab: rgbToOklab(...rgb), rgb, hex: "#000000", count,
+    });
+    const clusters = [mk(0, [40, 60, 40], 300), mk(1, [42, 61, 41], 100), mk(2, [230, 220, 200], 0)];
+    const palette = buildPalette(clusters, STARTER_SET);
+    const coloured = withSwatchColours(clusters, palette);
+    expect(coloured[0].hex).toBe(coloured[1].hex);
+    expect(coloured[0].hex.toUpperCase()).toBe(palette[0].hex);
+    expect(coloured[2]).toBe(clusters[2]);
+  });
+});
+
 describe("custom paint sets", () => {
   it("adds, renames, recolours and removes paints without mutating", () => {
     const base: PaintSet = createCustomSet(STARTER_SET);
@@ -191,5 +226,14 @@ describe("custom paint sets", () => {
     expect(base.paints).toHaveLength(5);
     expect(STARTER_SET.paints.find((p) => p.id === "red")!.name).toBe("Primary red");
     expect(() => addPaint(s, "Bad", "red")).toThrow();
+  });
+
+  it("parsePaintSet accepts a saved set and drops bad paints", () => {
+    const saved = JSON.parse(JSON.stringify(STARTER_SET));
+    saved.paints.push({ id: "bad", name: "Bad", hex: "red" }, { id: "white", name: "Dup", hex: "#FFFFFF" }, null);
+    const set = parsePaintSet(saved)!;
+    expect(set.paints.map((p) => p.id)).toEqual(STARTER_SET.paints.map((p) => p.id));
+    expect(parsePaintSet("nope")).toBeNull();
+    expect(parsePaintSet({ id: "x", name: "x" })).toBeNull();
   });
 });

@@ -49,31 +49,68 @@ export function mixColour(parts: MixPart[]): Color {
 }
 
 /** A paint prepared for many mixes: its K/S curve and mixing weight. */
-export type Pigment = { ks: Float64Array; weight: number };
+export type Pigment = { ks: Float64Array; weight: number; /** ks × weight */ kw: Float64Array };
 
 export function pigment(hex: string): Pigment {
   const c = spectralColour(hex);
-  return { ks: Float64Array.from(c.KS), weight: c.luminance ** (1 - STRENGTH_GAMMA) };
+  const weight = c.luminance ** (1 - STRENGTH_GAMMA);
+  const ks = Float64Array.from(c.KS);
+  return { ks, weight, kw: ks.map((v) => v * weight) };
+}
+
+// spectral.js turns reflectance into XYZ with a 3×38 matrix (CIE colour
+// matching functions × D65). It isn't exported, but it's linear, so each
+// column is the XYZ of a unit reflectance at one wavelength.
+let cmf: Float64Array[] | null = null;
+function colourMatching(size: number): Float64Array[] {
+  if (!cmf) {
+    const rows = [new Float64Array(size), new Float64Array(size), new Float64Array(size)];
+    for (let k = 0; k < size; k++) {
+      const basis = new Array<number>(size).fill(0);
+      basis[k] = 1;
+      const xyz = new Color(basis).XYZ;
+      rows[0][k] = xyz[0];
+      rows[1][k] = xyz[1];
+      rows[2][k] = xyz[2];
+    }
+    cmf = rows;
+  }
+  return cmf;
 }
 
 /**
  * The same mix as mixColour, for the recipe search's inner loop: blends the
- * precomputed K/S curves directly (what spectral.mix does inside) and lets
- * spectral.js convert the reflectance. About twice as fast.
+ * precomputed K/S curves (what spectral.mix does inside) and integrates the
+ * reflectance straight to XYZ, with no allocations. Writes X, Y, Z to `out`.
  */
-export function mixPigments(pigments: Pigment[], amounts: number[]): Color {
-  const n = pigments.length;
-  let total = 0;
-  for (let j = 0; j < n; j++) total += amounts[j] * pigments[j].weight;
+export function mixXyz(pigments: Pigment[], amounts: number[], count: number, out: Float64Array): void {
   const size = pigments[0].ks.length;
-  const R = new Array<number>(size);
+  const [cx, cy, cz] = colourMatching(size);
+  let total = 0;
+  for (let j = 0; j < count; j++) total += amounts[j] * pigments[j].weight;
+  let x = 0, y = 0, z = 0;
   for (let k = 0; k < size; k++) {
     let ks = 0;
-    for (let j = 0; j < n; j++) ks += pigments[j].ks[k] * amounts[j] * pigments[j].weight;
+    for (let j = 0; j < count; j++) ks += pigments[j].kw[k] * amounts[j];
     ks /= total;
-    R[k] = 1 + ks - Math.sqrt(ks * ks + 2 * ks);
+    const r = 1 + ks - Math.sqrt(ks * ks + 2 * ks);
+    x += cx[k] * r;
+    y += cy[k] * r;
+    z += cz[k] * r;
   }
-  return new Color(R);
+  out[0] = x;
+  out[1] = y;
+  out[2] = z;
+}
+
+/** XYZ (D65, Y = 1 for white) to OKLab, Björn Ottosson's matrices. */
+export function xyzToOklab(x: number, y: number, z: number, out: Float64Array): void {
+  const l = Math.cbrt(0.8189330101 * x + 0.3618667424 * y - 0.1288597137 * z);
+  const m = Math.cbrt(0.0329845436 * x + 0.9293118715 * y + 0.0361456387 * z);
+  const s = Math.cbrt(0.0482003018 * x + 0.2643662691 * y + 0.633851707 * z);
+  out[0] = 0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s;
+  out[1] = 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s;
+  out[2] = 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s;
 }
 
 /** Mixes paints by volume and returns "#RRGGBB" (gamut-mapped). */

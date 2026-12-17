@@ -1,5 +1,5 @@
 import { converter, differenceCiede2000 } from "culori";
-import { mixColour, mixPigments, pigment } from "./mix";
+import { mixColour, mixXyz, pigment, xyzToOklab, type Pigment } from "./mix";
 import { paintSetKey, type Paint, type PaintSet } from "./paints";
 
 export type RecipePart = { paintId: string; amount: number };
@@ -39,8 +39,8 @@ export const DEFAULT_RECIPE_OPTIONS: RecipeOptions = {
   simplerWithin: 2,
   goodBelow: 5,
   closeBelow: 10,
-  maxSearchPaints: 8,
-  keepPaints: 6,
+  maxSearchPaints: 12,
+  keepPaints: 10,
 };
 
 // Penalties (in ΔE) used only to choose among results within `simplerWithin`
@@ -49,18 +49,22 @@ const PENALTY_PAINT = 0.6;
 const PENALTY_TOUCH = 0.4;
 const PENALTY_PART = 0.12;
 
-/** One precomputed mix: paint indices with amounts; touch is the last entry when present. */
-type Candidate = {
-  idx: number[];
-  amt: number[];
-  touch: boolean;
-  /** OKLab of the result, for the coarse search. */
-  l: number;
-  a: number;
-  b: number;
-  /** sRGB bytes, clipped. */
-  rgb: [number, number, number];
-  penalty: number;
+const NONE = 255;
+
+/**
+ * Every mix for one group of paints, in flat typed arrays (about 23 bytes a
+ * mix; 12 paints is ~490k mixes, ~11 MB). Mix i uses paints idx[4i..4i+2]
+ * (NONE when unused) in whole parts amt[3i..3i+2], plus a touch of
+ * idx[4i+3] when that is not NONE.
+ */
+type Table = {
+  size: number;
+  idx: Uint8Array;
+  amt: Uint8Array;
+  /** OKLab of each mix, for the coarse search. */
+  lab: Float32Array;
+  penalty: Float32Array;
+  pigments: Pigment[];
 };
 
 const toOklab = converter("oklab");
@@ -72,15 +76,21 @@ const deltaE2000 = differenceCiede2000();
 const SHORTLIST_MARGIN = 0.05;
 const SHORTLIST_MAX = 4000;
 
-const tables = new Map<string, Candidate[]>();
+const tables = new Map<string, Table>();
 const recipes = new Map<string, Recipe>();
-const TABLE_CACHE_MAX = 48;
+// A table for 12 paints is ~11 MB; keep memory bounded on an iPad.
+const TABLE_CACHE_MAX = 3;
 const RECIPE_CACHE_MAX = 2000;
 
 /** Drops the caches (tests and memory pressure). */
 export function clearRecipeCache(): void {
   tables.clear();
   recipes.clear();
+}
+
+/** Cache sizes, for tests. */
+export function recipeCacheSize(): { tables: number; recipes: number } {
+  return { tables: tables.size, recipes: recipes.size };
 }
 
 /**
@@ -91,10 +101,10 @@ export function clearRecipeCache(): void {
  * The closest mix by CIEDE2000 is the reference; among mixes within 2 ΔE of
  * it, the one with the lowest ΔE + simplicity penalty wins.
  *
- * Sets with more than 8 paints are cut to the 6 most useful for the target
- * (white, the darkest paint and the closest hues) so the search stays small.
- * Mixes are precomputed once per group of paints and cached, as are recipes.
- * Deterministic.
+ * Sets of up to 12 paints are searched in full, from one table of mixes
+ * shared by every target. Bigger sets are cut to the 10 most useful paints
+ * per target (white, the darkest paint and the closest hues). Tables and
+ * recipes are cached, with bounded size. Deterministic.
  */
 export function findRecipe(
   targetHex: string,
@@ -121,51 +131,78 @@ function search(target: string, allPaints: Paint[], o: RecipeOptions): Recipe {
   const paints =
     allPaints.length > o.maxSearchPaints ? usefulPaints(allPaints, t, o.keepPaints) : allPaints;
   const table = candidates(paints, o);
+  const { size, lab } = table;
 
   // Coarse pass in OKLab, then CIEDE2000 on the shortlist.
-  const dist = new Float64Array(table.length);
+  const dist = new Float32Array(size);
   let nearest = Infinity;
-  for (let i = 0; i < table.length; i++) {
-    const c = table[i];
-    const d = Math.hypot(c.l - t.l, c.a - t.a, c.b - t.b);
+  for (let i = 0; i < size; i++) {
+    const dl = lab[3 * i] - t.l, da = lab[3 * i + 1] - t.a, db = lab[3 * i + 2] - t.b;
+    const d = Math.sqrt(dl * dl + da * da + db * db);
     dist[i] = d;
     if (d < nearest) nearest = d;
   }
   let shortlist: number[] = [];
-  for (let i = 0; i < table.length; i++) if (dist[i] <= nearest + SHORTLIST_MARGIN) shortlist.push(i);
+  for (let i = 0; i < size; i++) if (dist[i] <= nearest + SHORTLIST_MARGIN) shortlist.push(i);
   if (shortlist.length > SHORTLIST_MAX) {
     shortlist = shortlist.sort((x, y) => dist[x] - dist[y] || x - y).slice(0, SHORTLIST_MAX);
   }
 
   const targetLab = toLab(target)!;
+  const xyz = new Float64Array(3);
+  const ps: Pigment[] = [];
+  const amounts: number[] = [];
   const dE = shortlist.map((i) => {
-    const [r, g, b] = table[i].rgb;
-    return deltaE2000(targetLab, toLab({ mode: "rgb", r: r / 255, g: g / 255, b: b / 255 })!);
+    const n = unpack(table, i, ps, amounts, o.touch);
+    mixXyz(ps, amounts, n, xyz);
+    return deltaE2000(targetLab, toLab({ mode: "xyz65", x: xyz[0], y: xyz[1], z: xyz[2] })!);
   });
-  const best = Math.min(...dE);
+  let best = Infinity;
+  for (const d of dE) if (d < best) best = d;
 
   let pick = -1;
   let pickScore = Infinity;
   shortlist.forEach((i, j) => {
     if (dE[j] > best + o.simplerWithin) return;
-    const score = dE[j] + table[i].penalty;
+    const score = dE[j] + table.penalty[i];
     if (score < pickScore) {
       pickScore = score;
       pick = j;
     }
   });
 
-  const c = table[shortlist[pick]];
-  const order = c.idx.map((_, k) => k);
-  const whole = c.touch ? order.slice(0, -1) : order;
-  whole.sort((x, y) => c.amt[y] - c.amt[x] || x - y);
-  if (c.touch) whole.push(order.length - 1);
-  const parts = whole.map((k) => ({ paintId: paints[c.idx[k]].id, amount: c.amt[k] }));
-  const resultHex = mixColour(parts.map((p) => ({ paint: paints.find((q) => q.id === p.paintId)!, amount: p.amount }))).toString();
+  const i = shortlist[pick];
+  const whole: RecipePart[] = [];
+  for (let k = 0; k < 3; k++) {
+    const p = table.idx[4 * i + k];
+    if (p !== NONE) whole.push({ paintId: paints[p].id, amount: table.amt[3 * i + k] });
+  }
+  whole.sort((x, y) => y.amount - x.amount);
+  const touch = table.idx[4 * i + 3];
+  const parts = touch === NONE ? whole : [...whole, { paintId: paints[touch].id, amount: o.touch }];
+  const byId = new Map(paints.map((p) => [p.id, p]));
+  const resultHex = mixColour(parts.map((p) => ({ paint: byId.get(p.paintId)!, amount: p.amount }))).toString();
   const deltaE = dE[pick];
   const quality: RecipeQuality =
     deltaE < o.goodBelow ? "good" : deltaE < o.closeBelow ? "close" : "cannot-match";
   return { parts, resultHex, deltaE, quality };
+}
+
+/** Fills `ps`/`amounts` with mix i's pigments and amounts; returns how many. */
+function unpack(table: Table, i: number, ps: Pigment[], amounts: number[], touchAmount: number): number {
+  let n = 0;
+  for (let k = 0; k < 3; k++) {
+    const p = table.idx[4 * i + k];
+    if (p === NONE) continue;
+    ps[n] = table.pigments[p];
+    amounts[n++] = table.amt[3 * i + k];
+  }
+  const t = table.idx[4 * i + 3];
+  if (t !== NONE) {
+    ps[n] = table.pigments[t];
+    amounts[n++] = touchAmount;
+  }
+  return n;
 }
 
 /**
@@ -210,41 +247,76 @@ export function usefulPaints(
   return paints.filter((_, i) => chosen.has(i));
 }
 
-function candidates(paints: Paint[], o: RecipeOptions): Candidate[] {
+function candidates(paints: Paint[], o: RecipeOptions): Table {
   const key = `${paints.map((p) => p.hex.toUpperCase()).join(",")}|${o.maxParts}|${o.maxPaints}|${o.touch}`;
   const hit = tables.get(key);
-  if (hit) return hit;
-
-  const out: Candidate[] = [];
-  const n = paints.length;
-  const pigments = paints.map((p) => pigment(p.hex));
-  const add = (idx: number[], amt: number[], touch: boolean) => {
-    const colour =
-      idx.length === 1 ? mixColour([{ paint: paints[idx[0]], amount: 1 }]) : mixPigments(idx.map((i) => pigments[i]), amt);
-    const [l, a, b] = colour.OKLab;
-    const rgb = colour.sRGB.map((v) => Math.max(0, Math.min(255, Math.round(v)))) as [number, number, number];
-    const wholeCount = touch ? idx.length - 1 : idx.length;
-    const totalParts = amt.slice(0, wholeCount).reduce((s, v) => s + v, 0);
-    const penalty =
-      PENALTY_PAINT * (wholeCount - 1) +
-      (touch ? PENALTY_TOUCH : 0) +
-      PENALTY_PART * (totalParts - wholeCount);
-    out.push({ idx, amt, touch, l, a, b, rgb, penalty });
-  };
-
-  for (const subset of subsets(n, o.maxPaints)) {
-    const others = range(n).filter((i) => !subset.includes(i));
-    for (const amounts of partVectors(subset.length, o.maxParts)) {
-      const reduced = subset.length === 1 ? amounts[0] === 1 : gcdAll(amounts) === 1;
-      // Without a touch, 2:2 is the same mix as 1:1.
-      if (reduced) add(subset, amounts, false);
-      for (const t of others) add([...subset, t], [...amounts, o.touch], true);
-    }
+  if (hit) {
+    // Most recently used last, so eviction drops the oldest.
+    tables.delete(key);
+    tables.set(key, hit);
+    return hit;
   }
 
+  const n = paints.length;
+  const pigments = paints.map((p) => pigment(p.hex));
+
+  // Count first, so the table is allocated once.
+  let size = 0;
+  for (const subset of subsets(n, o.maxPaints))
+    for (const amounts of partVectors(subset.length, o.maxParts)) {
+      if (isReduced(amounts)) size++;
+      size += n - subset.length;
+    }
+
+  const table: Table = {
+    size,
+    idx: new Uint8Array(4 * size).fill(NONE),
+    amt: new Uint8Array(3 * size),
+    lab: new Float32Array(3 * size),
+    penalty: new Float32Array(size),
+    pigments,
+  };
+  const ps: Pigment[] = [];
+  const amt: number[] = [];
+  const xyz = new Float64Array(3);
+  const ok = new Float64Array(3);
+  let i = 0;
+  const add = (subset: number[], amounts: number[], touch: number) => {
+    let total = 0;
+    for (let k = 0; k < subset.length; k++) {
+      table.idx[4 * i + k] = subset[k];
+      table.amt[3 * i + k] = amounts[k];
+      ps[k] = pigments[subset[k]];
+      amt[k] = amounts[k];
+      total += amounts[k];
+    }
+    let count = subset.length;
+    table.idx[4 * i + 3] = touch;
+    if (touch !== NONE) {
+      ps[count] = pigments[touch];
+      amt[count++] = o.touch;
+    }
+    mixXyz(ps, amt, count, xyz);
+    xyzToOklab(xyz[0], xyz[1], xyz[2], ok);
+    table.lab[3 * i] = ok[0];
+    table.lab[3 * i + 1] = ok[1];
+    table.lab[3 * i + 2] = ok[2];
+    table.penalty[i] =
+      PENALTY_PAINT * (subset.length - 1) +
+      (touch !== NONE ? PENALTY_TOUCH : 0) +
+      PENALTY_PART * (total - subset.length);
+    i++;
+  };
+  for (const subset of subsets(n, o.maxPaints))
+    for (const amounts of partVectors(subset.length, o.maxParts)) {
+      // Without a touch, 2:2 is the same mix as 1:1.
+      if (isReduced(amounts)) add(subset, amounts, NONE);
+      for (let t = 0; t < n; t++) if (!subset.includes(t)) add(subset, amounts, t);
+    }
+
   if (tables.size >= TABLE_CACHE_MAX) tables.delete(tables.keys().next().value!);
-  tables.set(key, out);
-  return out;
+  tables.set(key, table);
+  return table;
 }
 
 function* subsets(n: number, maxSize: number): Generator<number[]> {
@@ -267,13 +339,14 @@ function* partVectors(size: number, max: number): Generator<number[]> {
   }
 }
 
-function range(n: number): number[] {
-  return Array.from({ length: n }, (_, i) => i);
-}
-
 function gcd(a: number, b: number): number {
   while (b) [a, b] = [b, a % b];
   return a;
+}
+
+/** 1 part of a single paint, or parts with no common factor. */
+function isReduced(amounts: number[]): boolean {
+  return amounts.length === 1 ? amounts[0] === 1 : gcdAll(amounts) === 1;
 }
 
 function gcdAll(v: number[]): number {

@@ -18,6 +18,8 @@ const DEFAULTS: Omit<PipelineSettings, "paintSet"> = {
   k: 8, radius: 4, minAreaPercent: 0.25, tolerance: 1.5, sketchAreaPercent: 1, seed: 1 };
 type BaseSettings = Omit<PipelineSettings, "paintSet">;
 const DEBOUNCE_MS = 120;
+/** A run longer than this is treated as a dead worker. */
+const WORKER_TIMEOUT_MS = 20_000;
 
 type Photo = { key: string; file: Blob; name: string };
 
@@ -39,6 +41,9 @@ export function LabClient() {
   const workerHas = useRef<string | null>(null); // imageKey the worker holds
   const nextId = useRef(1);
 
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const restart = useRef<() => void>(() => {});
+
   const send = useCallback((req: PipelineRequest) => {
     const worker = workerRef.current;
     if (!worker) return;
@@ -51,41 +56,60 @@ export function LabClient() {
     // Send the file only when the worker does not hold this photo yet.
     worker.postMessage(workerHas.current === req.imageKey ? { ...req, file: undefined } : req);
     workerHas.current = req.imageKey;
+    // Safari may kill a worker that runs out of memory without any error
+    // event; without this the page would say "Working…" forever.
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => restart.current(), WORKER_TIMEOUT_MS);
   }, []);
 
   useEffect(() => {
-    const worker = new Worker(new URL("../../workers/pipeline.worker.ts", import.meta.url), {
-      type: "module",
-    });
-    workerRef.current = worker;
     const settle = () => {
+      if (timer.current) clearTimeout(timer.current);
+      timer.current = null;
       const next = pending.current;
       pending.current = null;
       if (next) send(next);
       else setBusy(false);
     };
-    worker.onmessage = (e: MessageEvent<PipelineResponse>) => {
-      const res = e.data;
-      const sent = inFlight.current;
-      inFlight.current = null;
-      if (res.type === "result") {
-        setResult(res);
-        setError(null);
-      } else if (res.needsFile) {
-        workerHas.current = null; // retry with the file
-        if (!pending.current) pending.current = sent;
-      } else {
-        setError(res.message);
-      }
-      settle();
-    };
-    worker.onerror = (e) => {
-      inFlight.current = null;
+    let worker: Worker;
+    const start = () => {
+      worker = new Worker(new URL("../../workers/pipeline.worker.ts", import.meta.url), {
+        type: "module",
+      });
+      workerRef.current = worker;
       workerHas.current = null;
-      setError(e.message || "Worker failed");
+      worker.onmessage = (e: MessageEvent<PipelineResponse>) => {
+        const res = e.data;
+        const sent = inFlight.current;
+        inFlight.current = null;
+        if (res.type === "result") {
+          setResult(res);
+          setError(null);
+        } else if (res.needsFile) {
+          workerHas.current = null; // retry with the file
+          if (!pending.current) pending.current = sent;
+        } else {
+          setError(res.message);
+        }
+        settle();
+      };
+      worker.onerror = (e) => {
+        inFlight.current = null;
+        workerHas.current = null;
+        setError(e.message || "Worker failed");
+        settle();
+      };
+    };
+    restart.current = () => {
+      worker.terminate();
+      inFlight.current = null;
+      start();
+      setError("This took too long and was stopped. Try fewer colours or a smaller photo.");
       settle();
     };
+    start();
     return () => {
+      if (timer.current) clearTimeout(timer.current);
       worker.terminate();
       workerRef.current = null;
       inFlight.current = null;
@@ -119,15 +143,27 @@ export function LabClient() {
     Promise.all([list("samples"), list("test-images")]).then(([a, b]) => setGallery([...a, ...b]));
   }, []);
 
+  // The latest photo asked for; a slower, older download must not replace it.
+  const wanted = useRef<string | null>(null);
+
   const openFile = (file: File) => {
+    wanted.current = null;
     setError(null);
     setPhoto({ key: `file:${file.name}:${file.size}:${file.lastModified}`, file, name: file.name });
   };
 
   const openTest = async (name: string) => {
+    wanted.current = name;
     setError(null);
-    const res = await fetch(`/${name.split("/").map(encodeURIComponent).join("/")}`);
-    setPhoto({ key: `test:${name}`, file: await res.blob(), name: name.split("/").pop()! });
+    try {
+      const res = await fetch(`/${name.split("/").map(encodeURIComponent).join("/")}`);
+      if (!res.ok) throw new Error(`Could not load ${name}`);
+      const file = await res.blob();
+      if (wanted.current !== name) return;
+      setPhoto({ key: `test:${name}`, file, name: name.split("/").pop()! });
+    } catch (err) {
+      if (wanted.current === name) setError(err instanceof Error ? err.message : String(err));
+    }
   };
 
   const set = (patch: Partial<BaseSettings>) => setBase((s) => ({ ...s, ...patch }));

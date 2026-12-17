@@ -94,3 +94,19 @@ export function buildPalette(
       };
     });
 }
+
+/**
+ * Cluster copies coloured with their swatch, so a merged group of clusters
+ * renders as one colour, exactly the colour the palette shows. Clusters
+ * with no swatch (no pixels) keep their colour.
+ */
+export function withSwatchColours(clusters: Cluster[], palette: Swatch[]): Cluster[] {
+  const of = new Map<number, Swatch>();
+  for (const s of palette) for (const i of s.clusters) of.set(i, s);
+  return clusters.map((c) => {
+    const s = of.get(c.index);
+    if (!s) return c;
+    const { rgb, hex } = oklabToRgb(s.oklab);
+    return { ...c, oklab: s.oklab, rgb, hex };
+  });
+}

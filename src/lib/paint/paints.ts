@@ -93,3 +93,30 @@ function slug(s: string): string {
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-|-$/g, "");
 }
+
+/**
+ * Checks data from outside the app (localStorage, a file) and returns a
+ * clean PaintSet, or null when it isn't one. Paints with a bad colour or a
+ * duplicate id are dropped.
+ */
+export function parsePaintSet(value: unknown): PaintSet | null {
+  if (!value || typeof value !== "object") return null;
+  const v = value as Record<string, unknown>;
+  if (typeof v.id !== "string" || typeof v.name !== "string" || !Array.isArray(v.paints)) return null;
+  const seen = new Set<string>();
+  const paints: Paint[] = [];
+  for (const p of v.paints as unknown[]) {
+    if (!p || typeof p !== "object") continue;
+    const q = p as Record<string, unknown>;
+    if (typeof q.id !== "string" || typeof q.name !== "string" || typeof q.hex !== "string") continue;
+    if (!isValidHex(q.hex) || seen.has(q.id)) continue;
+    seen.add(q.id);
+    paints.push({
+      id: q.id,
+      name: q.name,
+      hex: q.hex.toUpperCase(),
+      ...(typeof q.pigment === "string" ? { pigment: q.pigment } : {}),
+    });
+  }
+  return { id: v.id, name: v.name, paints };
+}

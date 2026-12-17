@@ -3,7 +3,7 @@
 // Each stage's output is cached against the settings it depends on, so moving
 // one slider only re-runs that stage and the ones after it.
 
-import { buildPalette, paintSetKey, type Swatch } from "@/lib/paint";
+import { buildPalette, paintSetKey, withSwatchColours, type Swatch } from "@/lib/paint";
 import {
   clusterMeans,
   cleanRegions,
@@ -19,6 +19,7 @@ import {
   traceBorders,
   valueBands,
   type CleanResult,
+  type Cluster,
   type ClusterValue,
   type Borders,
   type QuantizeResult,
@@ -41,6 +42,7 @@ let cleaned: Cached<CleanResult> = null;
 let values: Cached<ClusterValue[]> = null;
 let sketch: Cached<{ borders: Borders; shapes: number }> = null;
 let photoSmoothed: Cached<RgbaImage> = null;
+let targets: Cached<Cluster[]> = null;
 let palette: Cached<Swatch[]> = null;
 
 // Swatch colours come from the photo, lightly smoothed, not from the
@@ -102,11 +104,25 @@ async function handle(req: PipelineRequest): Promise<PipelineResponse> {
     (ms) => (timings.clean = ms),
   );
 
-  const clusters = recount(quantized.value.clusters, cleaned.value.labels);
+  // Each colour as it looks in the photo (lightly smoothed), not the
+  // k-means centre of the heavily smoothed image. Blocks, values and the
+  // palette all use these, so they show the same colours.
+  const c = cleaned.value;
+  targets = await stage(
+    targets,
+    kClean,
+    () => {
+      photoSmoothed = photoSmoothed?.key === req.imageKey
+        ? photoSmoothed
+        : { key: req.imageKey, value: kuwahara(image!.value, SWATCH_RADIUS) };
+      return clusterMeans(recount(quantized!.value.clusters, c.labels), c.labels, photoSmoothed.value);
+    },
+    (ms) => (timings.swatch = ms),
+  );
+  const clusters = targets.value;
   values = await stage(values, kClean, () => valueBands(clusters), (ms) => (timings.values = ms));
 
   const kSketch = `${kClean}|t${s.tolerance}|a${s.sketchAreaPercent}`;
-  const c = cleaned.value;
   sketch = await stage(
     sketch,
     kSketch,
@@ -121,18 +137,13 @@ async function handle(req: PipelineRequest): Promise<PipelineResponse> {
   palette = await stage(
     palette,
     `${kClean}|${paintSetKey(s.paintSet)}`,
-    () => {
-      photoSmoothed = photoSmoothed?.key === req.imageKey
-        ? photoSmoothed
-        : { key: req.imageKey, value: kuwahara(image!.value, SWATCH_RADIUS) };
-      const targets = clusterMeans(clusters, c.labels, photoSmoothed.value);
-      return buildPalette(targets, s.paintSet);
-    },
+    () => buildPalette(clusters, s.paintSet),
     (ms) => (timings.palette = ms),
   );
 
   const tr = performance.now();
-  const blocks = renderClusters(c.labels, c.width, c.height, clusters);
+  // Merged clusters share one swatch, so blocks show exactly the palette.
+  const blocks = renderClusters(c.labels, c.width, c.height, withSwatchColours(clusters, palette.value));
   const valueMap = renderValues(c.labels, c.width, c.height, values.value);
   timings.render = Math.round(performance.now() - tr);
 
