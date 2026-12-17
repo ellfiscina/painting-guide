@@ -1,0 +1,61 @@
+// Messages between the /lab page and pipeline.worker.ts.
+import type { Cluster } from "@/lib/pipeline/types";
+import type { ClusterValue } from "@/lib/pipeline/values";
+
+export type PipelineSettings = {
+  /** Number of colours, 4-16. */
+  k: number;
+  /** Kuwahara radius, 2-8. */
+  radius: number;
+  /** Regions below this percentage of the image are merged. */
+  minAreaPercent: number;
+  /** Outline simplification tolerance in px. */
+  tolerance: number;
+  seed: number;
+};
+
+export const STAGES = ["load", "smooth", "quantize", "clean", "values", "outlines", "render"] as const;
+export type Stage = (typeof STAGES)[number];
+
+/** Time per stage in ms; null when the stage's result was reused from cache. */
+export type StageTimings = Record<Stage, number | null>;
+
+export type PipelineRequest = {
+  type: "run";
+  requestId: number;
+  /** Identifies the photo; a new key with a file replaces the cached photo. */
+  imageKey: string;
+  /** Needed only when the worker does not hold this imageKey yet. */
+  file?: Blob;
+  settings: PipelineSettings;
+};
+
+export type ClusterInfo = Cluster & ClusterValue;
+
+export type PipelineResult = {
+  type: "result";
+  requestId: number;
+  imageKey: string;
+  width: number;
+  height: number;
+  /** RGBA buffers, width * height * 4 bytes each. */
+  original: ArrayBuffer;
+  smoothed: ArrayBuffer;
+  blocks: ArrayBuffer;
+  values: ArrayBuffer;
+  outlines: { regionId: number; cluster: number; d: string }[];
+  clusters: ClusterInfo[];
+  regionCount: number;
+  timings: StageTimings;
+  totalMs: number;
+};
+
+export type PipelineError = {
+  type: "error";
+  requestId: number;
+  /** True when the worker needs the file sent again. */
+  needsFile?: boolean;
+  message: string;
+};
+
+export type PipelineResponse = PipelineResult | PipelineError;

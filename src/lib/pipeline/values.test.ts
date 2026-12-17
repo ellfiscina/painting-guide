@@ -1,0 +1,49 @@
+import { describe, expect, it } from "vitest";
+import { valueBands } from "./values";
+import type { Cluster } from "./types";
+
+const c = (index: number, l: number, count: number): Cluster => ({
+  index,
+  oklab: { l, a: 0, b: 0 },
+  rgb: [0, 0, 0],
+  hex: "",
+  count,
+});
+
+describe("valueBands", () => {
+  it("classifies by lightness", () => {
+    const v = valueBands([c(0, 0.2, 10), c(1, 0.55, 10), c(2, 0.85, 10)]);
+    expect(v.map((x) => x.band)).toEqual(["dark", "mid", "light"]);
+  });
+
+  it("uses configurable thresholds", () => {
+    const v = valueBands([c(0, 0.2, 10), c(1, 0.55, 10)], { darkBelow: 0.3, lightFrom: 0.5 });
+    expect(v.map((x) => x.band)).toEqual(["dark", "light"]);
+  });
+
+  it("flags a small lightest cluster as a highlight", () => {
+    const v = valueBands([c(0, 0.3, 500), c(1, 0.6, 470), c(2, 0.95, 30)]);
+    expect(v.map((x) => x.highlight)).toEqual([false, false, true]);
+    expect(v[2].coverage).toBeCloseTo(0.03);
+  });
+
+  it("does not flag a large light area", () => {
+    const v = valueBands([c(0, 0.3, 500), c(1, 0.95, 500)]);
+    expect(v.some((x) => x.highlight)).toBe(false);
+  });
+
+  it("does not flag a small cluster that is not light", () => {
+    const v = valueBands([c(0, 0.3, 980), c(1, 0.6, 20)]);
+    expect(v.some((x) => x.highlight)).toBe(false);
+  });
+
+  it("keeps total highlight coverage under the limit", () => {
+    const v = valueBands([c(0, 0.3, 920), c(1, 0.8, 40), c(2, 0.9, 20), c(3, 0.97, 20)]);
+    expect(v.map((x) => x.highlight)).toEqual([false, false, true, true]);
+  });
+
+  it("ignores empty clusters", () => {
+    const v = valueBands([c(0, 0.3, 980), c(1, 0.9, 20), c(2, 0.99, 0)]);
+    expect(v.map((x) => x.highlight)).toEqual([false, true, false]);
+  });
+});

@@ -1,0 +1,331 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import type {
+  PipelineRequest,
+  PipelineResponse,
+  PipelineResult,
+  PipelineSettings,
+} from "@/workers/pipeline.protocol";
+import { STAGES } from "@/workers/pipeline.protocol";
+
+const DEFAULTS: PipelineSettings = { k: 8, radius: 4, minAreaPercent: 0.25, tolerance: 1.5, seed: 1 };
+const DEBOUNCE_MS = 120;
+
+type Photo = { key: string; file: Blob; name: string };
+
+export function LabClient() {
+  const workerRef = useRef<Worker | null>(null);
+  const [settings, setSettings] = useState(DEFAULTS);
+  const [photo, setPhoto] = useState<Photo | null>(null);
+  const [result, setResult] = useState<PipelineResult | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [gallery, setGallery] = useState<string[] | null>(null);
+
+  // One request in flight; while busy, only the latest pending one is kept.
+  const inFlight = useRef<PipelineRequest | null>(null);
+  const pending = useRef<PipelineRequest | null>(null);
+  const workerHas = useRef<string | null>(null); // imageKey the worker holds
+  const nextId = useRef(1);
+
+  const send = useCallback((req: PipelineRequest) => {
+    const worker = workerRef.current;
+    if (!worker) return;
+    if (inFlight.current) {
+      pending.current = req;
+      return;
+    }
+    inFlight.current = req;
+    setBusy(true);
+    // Send the file only when the worker does not hold this photo yet.
+    worker.postMessage(workerHas.current === req.imageKey ? { ...req, file: undefined } : req);
+    workerHas.current = req.imageKey;
+  }, []);
+
+  useEffect(() => {
+    const worker = new Worker(new URL("../../workers/pipeline.worker.ts", import.meta.url), {
+      type: "module",
+    });
+    workerRef.current = worker;
+    const settle = () => {
+      const next = pending.current;
+      pending.current = null;
+      if (next) send(next);
+      else setBusy(false);
+    };
+    worker.onmessage = (e: MessageEvent<PipelineResponse>) => {
+      const res = e.data;
+      const sent = inFlight.current;
+      inFlight.current = null;
+      if (res.type === "result") {
+        setResult(res);
+        setError(null);
+      } else if (res.needsFile) {
+        workerHas.current = null; // retry with the file
+        if (!pending.current) pending.current = sent;
+      } else {
+        setError(res.message);
+      }
+      settle();
+    };
+    worker.onerror = (e) => {
+      inFlight.current = null;
+      workerHas.current = null;
+      setError(e.message || "Worker failed");
+      settle();
+    };
+    return () => {
+      worker.terminate();
+      workerRef.current = null;
+      inFlight.current = null;
+      pending.current = null;
+      workerHas.current = null;
+    };
+  }, [send]);
+
+  // Run the pipeline when the photo or settings change (debounced for sliders).
+  useEffect(() => {
+    if (!photo) return;
+    const t = setTimeout(() => {
+      send({
+        type: "run",
+        requestId: nextId.current++,
+        imageKey: photo.key,
+        file: photo.file,
+        settings,
+      });
+    }, DEBOUNCE_MS);
+    return () => clearTimeout(t);
+  }, [photo, settings, send]);
+
+  useEffect(() => {
+    fetch("/test-images/index.json")
+      .then((r) => (r.ok ? r.json() : []))
+      .then((names: string[]) => setGallery(names))
+      .catch(() => setGallery([]));
+  }, []);
+
+  const openFile = (file: File) => {
+    setError(null);
+    setPhoto({ key: `file:${file.name}:${file.size}:${file.lastModified}`, file, name: file.name });
+  };
+
+  const openTest = async (name: string) => {
+    setError(null);
+    const res = await fetch(`/test-images/${encodeURIComponent(name)}`);
+    setPhoto({ key: `test:${name}`, file: await res.blob(), name });
+  };
+
+  const set = (patch: Partial<PipelineSettings>) => setSettings((s) => ({ ...s, ...patch }));
+
+  return (
+    <main className="flex flex-1 gap-6 p-6">
+      <aside className="flex w-72 shrink-0 flex-col gap-5">
+        <h1 className="text-3xl">Lab</h1>
+        <DropZone onFile={openFile} current={photo?.name} />
+        <Gallery names={gallery} current={photo?.key} onPick={openTest} />
+        <section className="flex flex-col gap-1">
+          <Slider label="Colours (k)" value={settings.k} min={4} max={16} step={1}
+            onChange={(k) => set({ k })} />
+          <Slider label="Smoothing radius" value={settings.radius} min={2} max={8} step={1}
+            onChange={(radius) => set({ radius })} />
+          <Slider label="Min region size" value={settings.minAreaPercent} min={0} max={2} step={0.05}
+            format={(v) => `${v.toFixed(2)} %`} onChange={(minAreaPercent) => set({ minAreaPercent })} />
+          <Slider label="Outline tolerance" value={settings.tolerance} min={0.25} max={5} step={0.25}
+            format={(v) => `${v.toFixed(2)} px`} onChange={(tolerance) => set({ tolerance })} />
+        </section>
+        <Stats result={result} busy={busy} />
+        {error && <p className="rounded-lg bg-accent-soft p-3 text-sm text-accent">{error}</p>}
+      </aside>
+
+      <section className="grid flex-1 auto-rows-min grid-cols-3 content-start gap-4">
+        {result ? (
+          <>
+            <Panel title="Original"><Raster r={result} buffer={result.original} /></Panel>
+            <Panel title="Smoothed"><Raster r={result} buffer={result.smoothed} /></Panel>
+            <Panel title="Colour blocks"><Raster r={result} buffer={result.blocks} /></Panel>
+            <Panel title="Outlines"><Outlines r={result} /></Panel>
+            <Panel title="Values"><Raster r={result} buffer={result.values} /></Panel>
+            <Panel title="Colours"><Swatches r={result} /></Panel>
+          </>
+        ) : (
+          <div className="col-span-full flex h-96 items-center justify-center rounded-2xl border-2 border-dashed border-line text-muted">
+            {busy ? "Working…" : "Drop a photo or pick one from the gallery"}
+          </div>
+        )}
+      </section>
+      {busy && result && (
+        <div className="pointer-events-none fixed right-6 top-6 rounded-full bg-ink px-4 py-2 text-sm text-surface">
+          Working…
+        </div>
+      )}
+    </main>
+  );
+}
+
+function DropZone({ onFile, current }: { onFile: (f: File) => void; current?: string }) {
+  const [over, setOver] = useState(false);
+  return (
+    <label
+      onDragOver={(e) => {
+        e.preventDefault();
+        setOver(true);
+      }}
+      onDragLeave={() => setOver(false)}
+      onDrop={(e) => {
+        e.preventDefault();
+        setOver(false);
+        const f = e.dataTransfer.files[0];
+        if (f) onFile(f);
+      }}
+      className={`flex min-h-28 cursor-pointer flex-col items-center justify-center gap-1 rounded-2xl border-2 border-dashed p-4 text-center transition-colors ${
+        over ? "border-accent bg-accent-soft" : "border-line bg-surface hover:border-accent"
+      }`}
+    >
+      <span className="text-2xl" aria-hidden>＋</span>
+      <span className="text-sm">Drop a photo or tap to choose</span>
+      {current && <span className="max-w-full truncate text-xs text-muted">{current}</span>}
+      <input
+        type="file"
+        accept="image/*"
+        className="sr-only"
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          if (f) onFile(f);
+          e.target.value = "";
+        }}
+      />
+    </label>
+  );
+}
+
+function Gallery({ names, current, onPick }: {
+  names: string[] | null; current?: string; onPick: (name: string) => void;
+}) {
+  if (names === null) return null;
+  if (names.length === 0) {
+    return (
+      <p className="text-xs text-muted">
+        Add photos to <code>test-images/</code> and restart <code>npm run dev</code> to see them here.
+      </p>
+    );
+  }
+  return (
+    <div className="grid grid-cols-4 gap-2">
+      {names.map((n) => (
+        <button
+          key={n}
+          title={n}
+          onClick={() => onPick(n)}
+          className={`aspect-square min-h-12 overflow-hidden rounded-lg border-2 ${
+            current === `test:${n}` ? "border-accent" : "border-transparent"
+          }`}
+        >
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={`/test-images/${encodeURIComponent(n)}`} alt={n} loading="lazy"
+            className="h-full w-full object-cover" />
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function Slider({ label, value, min, max, step, onChange, format = String }: {
+  label: string; value: number; min: number; max: number; step: number;
+  onChange: (v: number) => void; format?: (v: number) => string;
+}) {
+  return (
+    <label className="flex flex-col">
+      <span className="flex justify-between text-sm">
+        <span>{label}</span>
+        <span className="tabular-nums text-muted">{format(value)}</span>
+      </span>
+      <input type="range" className="lab-slider" min={min} max={max} step={step} value={value}
+        onChange={(e) => onChange(Number(e.target.value))} />
+    </label>
+  );
+}
+
+function Stats({ result, busy }: { result: PipelineResult | null; busy: boolean }) {
+  if (!result) return null;
+  return (
+    <section className={`rounded-xl bg-surface p-3 text-sm transition-opacity ${busy ? "opacity-60" : ""}`}>
+      <div className="mb-2 flex justify-between font-semibold">
+        <span>{result.regionCount} regions</span>
+        <span className="tabular-nums">{result.totalMs} ms</span>
+      </div>
+      <table className="w-full tabular-nums">
+        <tbody>
+          {STAGES.map((s) => (
+            <tr key={s}>
+              <td className="text-muted">{s}</td>
+              <td className="text-right">
+                {result.timings[s] === null ? <span className="text-muted">cached</span> : `${result.timings[s]} ms`}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <div className="mt-2 text-xs text-muted">
+        {result.width} × {result.height} px
+      </div>
+    </section>
+  );
+}
+
+function Panel({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <figure className="flex flex-col gap-2 rounded-2xl bg-surface p-3 shadow-sm">
+      <figcaption className="text-sm text-muted">{title}</figcaption>
+      {children}
+    </figure>
+  );
+}
+
+function Raster({ r, buffer }: { r: PipelineResult; buffer: ArrayBuffer }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const canvas = ref.current;
+    if (!canvas) return;
+    canvas.width = r.width;
+    canvas.height = r.height;
+    canvas.getContext("2d")?.putImageData(
+      new ImageData(new Uint8ClampedArray(buffer), r.width, r.height),
+      0,
+      0,
+    );
+  }, [r, buffer]);
+  return <canvas ref={ref} className="h-auto w-full rounded-lg" style={{ aspectRatio: `${r.width} / ${r.height}` }} />;
+}
+
+function Outlines({ r }: { r: PipelineResult }) {
+  return (
+    <svg viewBox={`0 0 ${r.width} ${r.height}`} className="h-auto w-full rounded-lg bg-white">
+      {r.outlines.map((o) => (
+        <path key={o.regionId} d={o.d} fill="none" stroke="#2A2420" strokeWidth={1}
+          vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
+      ))}
+    </svg>
+  );
+}
+
+function Swatches({ r }: { r: PipelineResult }) {
+  return (
+    <ul className="grid grid-cols-4 gap-2">
+      {r.clusters.map((c) => (
+        <li key={c.index} className="flex flex-col items-center gap-1 text-xs" title={c.hex}>
+          <span
+            className="relative h-12 w-full rounded-lg border border-line"
+            style={{ background: c.hex }}
+          >
+            {c.highlight && <span className="absolute right-1 top-0.5 text-sm" aria-label="highlight">✦</span>}
+          </span>
+          <span className="text-muted">
+            {c.band} · {(c.coverage * 100).toFixed(c.coverage < 0.01 ? 1 : 0)}%
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
