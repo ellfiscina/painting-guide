@@ -1,5 +1,6 @@
-// Messages between the /lab page and pipeline.worker.ts.
+// Messages between the pages and pipeline.worker.ts.
 import type { Cluster } from "@/lib/pipeline/types";
+import type { Crop } from "@/lib/pipeline/size";
 import type { ClusterValue } from "@/lib/pipeline/values";
 import type { PaintSet, Swatch } from "@/lib/paint";
 import type { LayerRegion, Medium, Step } from "@/lib/steps";
@@ -29,6 +30,21 @@ export type PipelineSettings = {
   paintSet: PaintSet;
   /** Sets the order of the painting steps. */
   medium: Medium;
+  /** Part of the photo to use; the whole photo when left out. */
+  crop?: Crop;
+};
+
+/** Pipeline settings the user does not choose in the app (the lab can change them). */
+export const DEFAULT_PIPELINE_SETTINGS: Omit<PipelineSettings, "paintSet" | "medium" | "k" | "crop"> = {
+  smoother: "kuwahara",
+  palette: "kmeans",
+  slicSize: 12,
+  bandwidth: 0.05,
+  radius: 4,
+  minAreaPercent: 0.25,
+  tolerance: 1.5,
+  sketchAreaPercent: 1,
+  seed: 1,
 };
 
 export const STAGES = ["load", "smooth", "quantize", "clean", "swatch", "values", "sketch", "palette", "outlines", "steps", "render"] as const;

@@ -3,7 +3,7 @@ import { converter, formatHex } from "culori";
 import type { Region } from "@/lib/pipeline/types";
 import type { Swatch } from "@/lib/paint/palette";
 import { STARTER_SET, watercolourSet } from "@/lib/paint/paints";
-import { buildSteps, colourName, renderLayers, type Medium } from ".";
+import { buildSteps, colourName, highlightLayers, renderLayers, swatchNames, type Medium } from ".";
 
 const toOklab = converter("oklab");
 
@@ -222,5 +222,39 @@ describe("watercolourSet", () => {
     const set = watercolourSet(STARTER_SET);
     expect(set.paints.map((p) => p.id)).toEqual(["water", "yellow", "red", "blue", "black"]);
     expect(set.id).not.toBe(STARTER_SET.id);
+  });
+});
+
+describe("highlightLayers", () => {
+  const regs = [0, 1, 2].map((id) => ({
+    id, fill: `M${id} 0Z`, d: `M${id} 1Z`, hex: "#3C5A2E", swatchId: id === 2 ? "b" : "a",
+  }));
+  const frame = { width: 100, height: 50 };
+
+  it("draws every block in full when nothing is picked", () => {
+    const scene = highlightLayers(regs, null, frame);
+    expect(scene.paths.map((p) => p.fill)).toEqual(["#3C5A2E", "#3C5A2E", "#3C5A2E"]);
+  });
+
+  it("fades the other colours and outlines the picked one in the accent", () => {
+    const scene = highlightLayers(regs, "b", frame);
+    const fills = scene.paths.filter((p) => p.fill !== "none");
+    expect(fills.find((p) => p.key === "2")!.fill).toBe("#3C5A2E");
+    const faded = fills.find((p) => p.key === "0")!.fill;
+    expect(faded).not.toBe("#3C5A2E");
+    // Faded towards white: every channel is lighter.
+    expect(parseInt(faded.slice(1, 3), 16)).toBeGreaterThan(0x3c);
+    const last = scene.paths.at(-1)!;
+    expect(last).toMatchObject({ key: "2:outline", stroke: "#C4553A", fill: "none" });
+    expect(last.strokeDasharray).toBeTruthy();
+  });
+});
+
+describe("swatchNames", () => {
+  it("names each swatch and tells apart those that share a name", () => {
+    const names = swatchNames([swatch(0, "#3C5A2E"), swatch(1, "#3E5C30"), swatch(2, "#8FA6C8")]);
+    expect(names.get("2")).toBe(colourName("#8FA6C8"));
+    expect(names.get("0")).not.toBe(names.get("1"));
+    expect(new Set(names.values()).size).toBe(3);
   });
 });

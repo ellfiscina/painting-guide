@@ -1,4 +1,4 @@
-import { MAX_EDGE, fitToMaxEdge } from "./size";
+import { MAX_EDGE, cropRect, fitToMaxEdge, type Crop } from "./size";
 
 /** The bits of the browser loadImage needs, injectable for tests. */
 export type LoadDeps = {
@@ -15,34 +15,37 @@ const browserDeps = (): LoadDeps => ({
 });
 
 /**
- * Decodes a photo, applies its EXIF orientation and downscales it so the long
- * edge is at most maxEdge px. Large reductions are done in halving steps,
+ * Decodes a photo, applies its EXIF orientation, keeps only the crop (given
+ * as fractions of the oriented photo) and downscales it so the long edge is
+ * at most maxEdge px. Large reductions are done in halving steps,
  * which keeps detail where one big drawImage would alias (Safari in particular).
  */
 export async function loadImage(
   file: Blob,
   maxEdge: number = MAX_EDGE,
   deps: LoadDeps = browserDeps(),
+  crop?: Crop,
 ): Promise<ImageData> {
   const bitmap = await deps.createImageBitmap(file, {
     imageOrientation: "from-image",
   });
   try {
-    const target = fitToMaxEdge(bitmap.width, bitmap.height, maxEdge);
+    // The crop is cut out by the first draw, so the full-size photo is
+    // never copied (a 12 MP photo is 48 MB as pixels).
+    const rect = cropRect(bitmap.width, bitmap.height, crop);
+    const target = fitToMaxEdge(rect.width, rect.height, maxEdge);
     let source: CanvasImageSource = bitmap;
-    let w = bitmap.width;
-    let h = bitmap.height;
-    while (w / 2 >= target.width * 1.01 && h / 2 >= target.height * 1.01) {
-      const hw = Math.round(w / 2);
-      const hh = Math.round(h / 2);
+    let src = rect;
+    while (src.width / 2 >= target.width * 1.01 && src.height / 2 >= target.height * 1.01) {
+      const hw = Math.round(src.width / 2);
+      const hh = Math.round(src.height / 2);
       const step = deps.createCanvas(hw, hh);
-      drawSmooth(step, source, hw, hh);
+      drawSmooth(step, source, src, hw, hh);
       source = step;
-      w = hw;
-      h = hh;
+      src = { x: 0, y: 0, width: hw, height: hh };
     }
     const out = deps.createCanvas(target.width, target.height);
-    const ctx = drawSmooth(out, source, target.width, target.height);
+    const ctx = drawSmooth(out, source, src, target.width, target.height);
     return ctx.getImageData(0, 0, target.width, target.height);
   } finally {
     bitmap.close();
@@ -52,6 +55,7 @@ export async function loadImage(
 function drawSmooth(
   canvas: OffscreenCanvas,
   source: CanvasImageSource,
+  src: { x: number; y: number; width: number; height: number },
   width: number,
   height: number,
 ): OffscreenCanvasRenderingContext2D {
@@ -59,6 +63,6 @@ function drawSmooth(
   if (!ctx) throw new Error("2D canvas is not available");
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = "high";
-  ctx.drawImage(source, 0, 0, width, height);
+  ctx.drawImage(source, src.x, src.y, src.width, src.height, 0, 0, width, height);
   return ctx;
 }

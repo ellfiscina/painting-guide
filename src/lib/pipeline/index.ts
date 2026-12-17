@@ -5,7 +5,7 @@
 //   loadImage -> kuwahara -> quantize -> cleanRegions -> valueBands -> traceOutlines
 
 export * from "./types";
-export { MAX_EDGE, fitToMaxEdge } from "./size";
+export { MAX_EDGE, fitToMaxEdge, FULL_CROP, MIN_CROP, clampCrop, cropRect, isFullCrop, type Crop } from "./size";
 export { createRng } from "./rng";
 export { rgbToOklab, oklabToRgb, oklabDist2 } from "./colour";
 export { loadImage, type LoadDeps } from "./load";
