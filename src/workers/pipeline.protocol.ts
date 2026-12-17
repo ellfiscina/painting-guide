@@ -35,6 +35,13 @@ export type PipelineSettings = {
   crop?: Crop;
 };
 
+/**
+ * Version of what the pipeline and steps engine make from the same pixels and
+ * settings. Bump it whenever a change gives different regions, palette or
+ * steps, so saved paintings know their steps may have been rebuilt.
+ */
+export const ENGINE_VERSION = 1;
+
 /** Pipeline settings the user does not choose in the app (the lab can change them). */
 export const DEFAULT_PIPELINE_SETTINGS: Omit<PipelineSettings, "paintSet" | "medium" | "k" | "crop"> = {
   smoother: "kuwahara",

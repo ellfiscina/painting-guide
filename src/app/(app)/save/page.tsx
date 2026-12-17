@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
+import { HomeScreenTip } from "@/components/my-paintings";
 import { useProjectWithPhoto, type useProject } from "@/components/project";
 import { useSavePalette } from "@/components/save-palette";
 import { ArrowDown, ArrowLeft, Check, Fit, IconLink, Logo, PipelineError, Raster, Screen, Working } from "@/components/ui";
@@ -49,6 +50,7 @@ export default function SavePage() {
         <SaveProject project={project} thumb={result && (
           <Raster width={result.width} height={result.height} buffer={result.blocks} className="object-cover" />
         )} />
+        {project.saveState.kind === "saved" && <HomeScreenTip />}
 
         <button type="button" onClick={() => { project.clear(); router.push("/"); }}
           className="min-h-12 self-start px-1 text-[17px] font-semibold text-accent">

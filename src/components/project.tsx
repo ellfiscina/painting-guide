@@ -28,8 +28,14 @@ import {
   type ProjectMeta,
   type ProjectSettings,
 } from "@/lib/projects";
-import type { StepRename } from "@/lib/steps";
-import { DEFAULT_PIPELINE_SETTINGS, imageCacheKey, type PipelineSettings } from "@/workers/pipeline.protocol";
+import { relocateStep, stepMark, type StepMark, type StepRename } from "@/lib/steps";
+import type { Crop } from "@/lib/pipeline/size";
+import {
+  DEFAULT_PIPELINE_SETTINGS,
+  ENGINE_VERSION,
+  imageCacheKey,
+  type PipelineSettings,
+} from "@/workers/pipeline.protocol";
 import { encodePhoto, encodeThumb, fileBlob } from "./image-files";
 import { usePaintSets, type PaintSets } from "./paints";
 import { Toast } from "./ui";
@@ -97,6 +103,10 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
   const [selected, select] = useState<string | null>(null);
   const [name, setName] = useState("");
   const [saveState, setSaveState] = useState<SaveState>({ kind: "unsaved" });
+  /** A short note for the user, such as "steps were rebuilt". */
+  const [notice, setNotice] = useState<string | null>(null);
+  /** False while a reopened project's place in the steps is being found again. */
+  const [placeReady, setPlaceReady] = useState(true);
   // A reload on a project screen brings back the project that was open.
   // Set from the first render, so screens wait instead of sending the user away.
   const [restoring, setRestoring] = useState(
@@ -122,12 +132,20 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
   const savedId = saveState.kind === "saved" ? saveState.id : null;
   /** Crop key of the pixels stored with the saved project. */
   const storedSource = useRef<string | null>(null);
+  /** The crop stored with those pixels: the only crop autosave writes. */
+  const storedCrop = useRef<Crop | null>(null);
+  /** Where a reopened project was in its steps, until its steps are ready. */
+  const pendingPlace = useRef<{ mark: StepMark; engine: number } | null>(null);
   /** Bumped by every open and clear, so a late save of an old project is dropped. */
   const generation = useRef(0);
 
   const reset = useCallback(() => {
     generation.current++;
     storedSource.current = null;
+    storedCrop.current = null;
+    pendingPlace.current = null;
+    setNotice(null);
+    setPlaceReady(true);
     setStep(0);
     setStepNames({});
     select(null);
@@ -157,6 +175,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
       if (!saved || gen !== generation.current) return false;
       const { meta, images } = saved;
       storedSource.current = images.source ? imageCacheKey(`saved:${id}`, images.source.crop) : null;
+      storedCrop.current = meta.settings.crop;
       setPhoto({
         key: `saved:${id}`,
         file: fileBlob(images.photo),
@@ -167,12 +186,15 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
       sets.restore(meta.paintSet);
       const last = lastProject();
       const at = last?.id === id ? last.step : meta.step;
+      const place = last?.id === id && last.place !== undefined ? last.place : meta.place;
+      pendingPlace.current = place && place.index === at ? { mark: place, engine: meta.engine ?? 0 } : null;
+      setPlaceReady(pendingPlace.current === null);
       setStep(at);
       setStepNames(meta.stepNames ?? {});
       setName(meta.name);
       select(null);
       setSaveState({ kind: "saved", id });
-      rememberLast({ id, step: at });
+      rememberLast({ id, step: at, place });
       // Opening counts as using it: it moves to the top of the list.
       void projectStore().update(id, {}).catch(() => {});
       return true;
@@ -228,6 +250,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
     const meta: ProjectMeta = {
       id, name, createdAt: at, updatedAt: at, settings, paintSet, step,
       stepCount: fresh.steps.length, stepNames, thumb: null,
+      engine: ENGINE_VERSION, place: stepMark(fresh.steps, fresh.palette, step),
     };
     setSaveState({ kind: "saving" });
     void (async () => {
@@ -240,6 +263,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
         await projectStore().create({ meta: { ...meta, thumb }, images: { id, photo: photoFile, source } });
         if (gen !== generation.current) return;
         storedSource.current = imageCacheKey(photo.key, settings.crop);
+        storedCrop.current = settings.crop;
         setSaveState({ kind: "saved", id });
         // Ask the browser not to clear saved paintings when space runs low
         // (Safari also keeps them for good once the app is on the home screen).
@@ -253,16 +277,31 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
   // Later changes: written shortly after they happen, and at once when the
   // page is hidden or closed, so the last tap on "next" is never lost.
   const stepCount = fresh?.steps.length;
+  // The current step's kind and colour, once the steps are ready and any
+  // reopened place has been found again.
+  const place = useMemo(
+    () => (fresh && placeReady ? stepMark(fresh.steps, fresh.palette, step) : undefined),
+    [fresh, placeReady, step],
+  );
   const pendingWrite = useRef<(() => void) | null>(null);
   useEffect(() => {
-    if (savedId) rememberLast({ id: savedId, step });
-  }, [savedId, step]);
+    if (savedId) rememberLast({ id: savedId, step, ...(place !== undefined ? { place } : {}) });
+  }, [savedId, step, place]);
   useEffect(() => {
     if (!savedId) return;
     const write = () => {
       pendingWrite.current = null;
       projectStore()
-        .update(savedId, { name, settings, paintSet, step, stepNames, ...(stepCount ? { stepCount } : {}) })
+        .update(savedId, {
+          name,
+          // A new crop is written only with its pixels (below).
+          settings: { ...settings, crop: storedCrop.current ?? settings.crop },
+          paintSet,
+          step,
+          stepNames,
+          ...(stepCount ? { stepCount } : {}),
+          ...(place !== undefined ? { place, engine: ENGINE_VERSION } : {}),
+        })
         .catch(fail);
     };
     pendingWrite.current = write;
@@ -271,7 +310,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
       clearTimeout(t);
       if (pendingWrite.current === write) pendingWrite.current = null;
     };
-  }, [savedId, name, settings, paintSet, step, stepNames, stepCount, fail]);
+  }, [savedId, name, settings, paintSet, step, stepNames, stepCount, place, fail]);
   useEffect(() => {
     const flush = () => pendingWrite.current?.();
     const onHide = () => document.visibilityState === "hidden" && flush();
@@ -291,9 +330,28 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
     storedSource.current = key;
     const source = { width: fresh.width, height: fresh.height, crop: settings.crop, data: fresh.original.slice(0) };
     void encodeThumb(source.data, source.width, source.height)
-      .then((thumb) => projectStore().updateSource(savedId, source, thumb))
+      .then((thumb) => projectStore().updateSource(savedId, source, thumb, settings))
+      .then(() => {
+        storedCrop.current = settings.crop;
+      })
       .catch(fail);
-  }, [savedId, fresh, photo, settings.crop, fail]);
+  }, [savedId, fresh, photo, settings, fail]);
+
+  // A reopened project whose steps came out differently (a newer version of
+  // the app): go to the step with the colour the user was painting.
+  useEffect(() => {
+    const pending = pendingPlace.current;
+    if (!pending || !fresh) return;
+    pendingPlace.current = null;
+    const at = relocateStep(fresh.steps, fresh.palette, pending.mark);
+    if (at !== pending.mark.index) setStep(at);
+    if (at !== pending.mark.index || fresh.steps.length !== pending.mark.count) {
+      setNotice(pending.engine !== ENGINE_VERSION
+        ? "Paint Guide was updated, so your steps changed a little. You're back on the colour you were painting."
+        : "Your steps changed a little. You're back on the colour you were painting.");
+    }
+    setPlaceReady(true);
+  }, [fresh]);
 
   const forgetSaved = useCallback((id: string) => {
     if (savedId !== id) return;
@@ -315,7 +373,9 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
   return (
     <ProjectContext.Provider value={value}>
       {children}
-      {saveState.kind === "failed" && <Toast message={saveState.message} onClose={dismissSaveError} />}
+      {saveState.kind === "failed"
+        ? <Toast message={saveState.message} onClose={dismissSaveError} />
+        : notice && <Toast message={notice} onClose={() => setNotice(null)} />}
     </ProjectContext.Provider>
   );
 }

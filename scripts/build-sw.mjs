@@ -7,7 +7,8 @@ import { join, relative, sep } from "node:path";
 
 const root = join(import.meta.dirname, "..");
 const out = join(root, "out");
-const SKIP = [/^sw\.js$/, /\.map$/, /^test-images\//, /(^|\/)\.DS_Store$/];
+// Not-found pages answer with status 404, which would fail the install.
+const SKIP = [/^sw\.js$/, /\.map$/, /^test-images\//, /(^|\/)\.DS_Store$/, /^404\.html$/, /^_not-found(\.|\/)/];
 
 function walk(dir) {
   return readdirSync(dir).flatMap((name) => {

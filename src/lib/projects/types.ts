@@ -4,7 +4,7 @@
 
 import type { PaintSet } from "@/lib/paint";
 import type { Crop } from "@/lib/pipeline/size";
-import type { Medium, StepRename } from "@/lib/steps";
+import type { Medium, StepMark, StepRename } from "@/lib/steps";
 
 /** What the user chooses on /setup. */
 export type ProjectSettings = { k: number; medium: Medium; crop: Crop };
@@ -37,6 +37,13 @@ export type ProjectMeta = {
   stepNames: Record<string, StepRename>;
   /** Small JPEG of the photo for the list. */
   thumb: StoredFile | null;
+  /**
+   * Version of the code that built the steps (ENGINE_VERSION when saved).
+   * When it differs, the steps may have been rebuilt differently.
+   */
+  engine: number;
+  /** The current step's kind and colour, to find the same step after a rebuild. */
+  place: StepMark | null;
 };
 
 /** The project's images, kept apart so the list doesn't read them. */

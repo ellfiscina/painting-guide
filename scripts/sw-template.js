@@ -8,14 +8,25 @@ const FILES = __FILES__;
 const CACHE = `paint-guide-${VERSION}`;
 
 self.addEventListener("install", (event) => {
+  // All or nothing: if any file fails to download, this version doesn't
+  // install, and the previous complete copy keeps working offline. The
+  // browser tries again on a later visit.
   event.waitUntil(
     caches.open(CACHE).then((cache) =>
-      // One file that fails (a flaky network) must not stop the rest.
-      Promise.allSettled(FILES.map((url) => fetch(url, { cache: "reload" }).then((res) => {
-        if (res.ok) return cache.put(url, clean(res));
+      Promise.all(FILES.map((url) => fetch(url, { cache: "reload" }).then((res) => {
+        if (!res.ok) throw new Error(`${url}: ${res.status}`);
+        return cache.put(url, clean(res));
       }))),
-    ),
+    ).catch(async (err) => {
+      await caches.delete(CACHE);
+      throw err;
+    }),
   );
+});
+
+// The page asks for this when the user taps "Update" on the new-version notice.
+self.addEventListener("message", (event) => {
+  if (event.data === "skip-waiting") self.skipWaiting();
 });
 
 self.addEventListener("activate", (event) => {

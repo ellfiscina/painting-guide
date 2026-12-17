@@ -123,7 +123,10 @@ export default function UploadPage() {
             ? <p className="text-sm text-accent">{error ?? saved.error}</p>
             : !hasSaved && <p className="text-sm text-muted">No account needed</p>}
 
-          {hasSaved && <MyPaintings projects={saved.projects!} onOpen={resume} onDelete={remove} opening={opening} />}
+          {saved.projects && (
+            <MyPaintings projects={saved.projects} onOpen={resume} onDelete={remove} opening={opening}
+              onDownload={(id) => void saved.download(id)} onOpenFile={(f) => void saved.open(f)} />
+          )}
         </div>
       </Screen>
     </div>

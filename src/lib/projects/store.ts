@@ -20,8 +20,12 @@ export type ProjectStore = {
   create(project: SavedProject): Promise<void>;
   /** Changes some fields; updatedAt is set to now. Does nothing if the project is gone. */
   update(id: string, patch: Partial<Omit<ProjectMeta, "id" | "createdAt">>): Promise<void>;
-  /** Replaces the pipeline pixels (after a new crop) and the thumbnail. */
-  updateSource(id: string, source: SourcePixels, thumb: StoredFile | null): Promise<void>;
+  /**
+   * Replaces the pipeline pixels (after a new crop) and the thumbnail, with
+   * the settings that go with them, in one write: a crop is never saved
+   * without its pixels.
+   */
+  updateSource(id: string, source: SourcePixels, thumb: StoredFile | null, settings?: ProjectMeta["settings"]): Promise<void>;
   remove(id: string): Promise<void>;
   close(): void;
 };
@@ -46,11 +50,11 @@ export function openProjectStore(name = "paint-guide", now: () => number = Date.
     async update(id, patch) {
       await db.projects.update(id, { ...patch, updatedAt: now() });
     },
-    async updateSource(id, source, thumb) {
+    async updateSource(id, source, thumb, settings) {
       await db.transaction("rw", db.projects, db.images, async () => {
         if (!(await db.projects.get(id))) return;
         await db.images.update(id, { source });
-        await db.projects.update(id, { thumb, updatedAt: now() });
+        await db.projects.update(id, { thumb, updatedAt: now(), ...(settings ? { settings } : {}) });
       });
     },
     async remove(id) {

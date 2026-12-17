@@ -3,7 +3,17 @@
 // The device's saved projects, for the start screen's list.
 
 import { useCallback, useEffect, useState } from "react";
-import { openProjectStore, storageMessage, type ProjectMeta, type ProjectStore } from "@/lib/projects";
+import {
+  openProjectStore,
+  projectFileName,
+  projectFromFile,
+  projectToFile,
+  storageMessage,
+  type ProjectMeta,
+  type ProjectStore,
+} from "@/lib/projects";
+import { shareOrDownload } from "./share-file";
+import type { StepMark } from "@/lib/steps";
 
 let store: ProjectStore | null = null;
 
@@ -20,7 +30,7 @@ export function projectStore(): ProjectStore {
  */
 const LAST_KEY = "paint-guide:last-project";
 
-export type LastProject = { id: string; step: number };
+export type LastProject = { id: string; step: number; place?: StepMark | null };
 
 export function rememberLast(last: LastProject | null) {
   try {
@@ -34,7 +44,9 @@ export function rememberLast(last: LastProject | null) {
 export function lastProject(): LastProject | null {
   try {
     const v = JSON.parse(localStorage.getItem(LAST_KEY) ?? "null");
-    return v && typeof v.id === "string" && Number.isInteger(v.step) ? { id: v.id, step: v.step } : null;
+    return v && typeof v.id === "string" && Number.isInteger(v.step)
+      ? { id: v.id, step: v.step, place: v.place && typeof v.place === "object" ? (v.place as StepMark) : null }
+      : null;
   } catch {
     return null;
   }
@@ -79,5 +91,38 @@ export function useSavedProjects() {
     [refresh],
   );
 
-  return { projects, remove, error };
+  /** Gives the user the painting as a file, to keep outside the browser. */
+  const download = useCallback(async (id: string) => {
+    setError(null);
+    try {
+      const project = await projectStore().load(id);
+      if (!project) throw new Error("gone");
+      const last = lastProject();
+      if (last?.id === id) project.meta = { ...project.meta, step: last.step };
+      const file = new File([projectToFile(project, Date.now())], projectFileName(project.meta.name), {
+        type: "application/octet-stream",
+      });
+      await shareOrDownload(file, project.meta.name);
+    } catch {
+      setError("Couldn't make a file of that painting.");
+    }
+  }, []);
+
+  /** Adds a painting from a file made by `download`. */
+  const open = useCallback(async (file: File) => {
+    setError(null);
+    const project = projectFromFile(await file.text(), crypto.randomUUID());
+    if (!project) {
+      setError("That isn't a Paint Guide painting file.");
+      return;
+    }
+    try {
+      await projectStore().create(project);
+      await refresh();
+    } catch (err) {
+      setError(storageMessage(err));
+    }
+  }, [refresh]);
+
+  return { projects, remove, download, open, error };
 }

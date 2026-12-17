@@ -2,7 +2,7 @@ import "fake-indexeddb/auto";
 import { afterEach, describe, expect, it } from "vitest";
 import { STARTER_SET } from "@/lib/paint";
 import { FULL_CROP } from "@/lib/pipeline/size";
-import { openProjectStore, projectName, storageMessage, cleanName, type ProjectStore, type SavedProject } from ".";
+import { openProjectStore, projectFileName, projectFromFile, projectToFile, projectName, storageMessage, cleanName, type ProjectStore, type SavedProject } from ".";
 
 const bytes = (...v: number[]) => new Uint8Array(v).buffer;
 
@@ -14,6 +14,8 @@ function project(id: string, at: number): SavedProject {
       paintSet: STARTER_SET, step: 0, stepCount: 7,
       stepNames: { "step-2": { name: "Sky", colour: { l: 0.8, a: -0.02, b: -0.05 } } },
       thumb: { type: "image/jpeg", bytes: bytes(1, 2) },
+      engine: 1,
+      place: { index: 0, kind: "sketch", colour: null, count: 7 },
     },
     images: {
       id,
@@ -65,9 +67,11 @@ describe("project store", () => {
     open();
     await store.create(project("a", 1));
     const crop = { x: 0.1, y: 0.1, w: 0.5, h: 0.5 };
-    await store.updateSource("a", { width: 2, height: 1, crop, data: bytes(1, 1, 1, 255, 2, 2, 2, 255) }, null);
+    await store.updateSource("a", { width: 2, height: 1, crop, data: bytes(1, 1, 1, 255, 2, 2, 2, 255) }, null,
+      { k: 8, medium: "acrylic", crop });
     const back = await store.load("a");
     expect(back?.images.source?.crop).toEqual(crop);
+    expect(back?.meta.settings.crop).toEqual(crop);
     expect(back?.meta.thumb).toBeNull();
   });
 
@@ -109,5 +113,40 @@ describe("storageMessage", () => {
   });
   it("has a fallback", () => {
     expect(storageMessage(new Error("boom"))).toMatch(/Couldn't save/);
+  });
+});
+
+describe("painting files", () => {
+  it("round-trips a project under a new id", () => {
+    const p = project("a", 1);
+    const back = projectFromFile(projectToFile(p, 5), "b")!;
+    expect(back.meta.id).toBe("b");
+    expect(back.images.id).toBe("b");
+    expect(back.meta.stepNames).toEqual(p.meta.stepNames);
+    expect(back.meta.place).toEqual(p.meta.place);
+    expect(back.meta.paintSet).toEqual(STARTER_SET);
+    expect([...new Uint8Array(back.images.source!.data)]).toEqual([10, 20, 30, 255]);
+    expect([...new Uint8Array(back.images.photo.bytes)]).toEqual([9, 9, 9]);
+  });
+
+  it("keeps a large image intact", () => {
+    const p = project("a", 1);
+    const big = new Uint8Array(300 * 200 * 4).map((_, i) => i % 251);
+    p.images.source = { width: 300, height: 200, crop: FULL_CROP, data: big.buffer };
+    const back = projectFromFile(projectToFile(p, 5), "b")!;
+    expect(new Uint8Array(back.images.source!.data)).toEqual(big);
+  });
+
+  it("refuses other files", () => {
+    expect(projectFromFile("not json", "b")).toBeNull();
+    expect(projectFromFile(JSON.stringify({ app: "other" }), "b")).toBeNull();
+    const bad = JSON.parse(projectToFile(project("a", 1), 5));
+    bad.images.source.width = 2; // pixel count no longer matches
+    expect(projectFromFile(JSON.stringify(bad), "b")).toBeNull();
+  });
+
+  it("names the file after the painting", () => {
+    expect(projectFileName("Lake / cabin?")).toBe("Lake cabin.paintguide");
+    expect(projectFileName("???")).toBe("Painting.paintguide");
   });
 });
