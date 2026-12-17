@@ -9,13 +9,14 @@ import type {
 } from "@/workers/pipeline.protocol";
 import { STAGES } from "@/workers/pipeline.protocol";
 import { PalettePanel, usePaintSets } from "./palette-panel";
+import { StepPlayer } from "./step-player";
 
 const DEFAULTS: Omit<PipelineSettings, "paintSet"> = {
   smoother: "kuwahara",
   palette: "kmeans",
   slicSize: 12,
   bandwidth: 0.05,
-  k: 8, radius: 4, minAreaPercent: 0.25, tolerance: 1.5, sketchAreaPercent: 1, seed: 1 };
+  k: 8, radius: 4, minAreaPercent: 0.25, tolerance: 1.5, sketchAreaPercent: 1, seed: 1, medium: "acrylic" };
 type BaseSettings = Omit<PipelineSettings, "paintSet">;
 const DEBOUNCE_MS = 120;
 /** A run longer than this is treated as a dead worker. */
@@ -216,6 +217,10 @@ export function LabClient() {
             <Panel title="Colours"><Swatches r={result} /></Panel>
             <div className="col-span-full">
               <PalettePanel palette={result.palette} sets={sets} busy={busy} />
+            </div>
+            <div className="col-span-full">
+              <StepPlayer key={result.imageKey} result={result} medium={settings.medium} onMedium={(medium) => set({ medium })}
+                paints={paintSet.paints} busy={busy} />
             </div>
           </>
         ) : (

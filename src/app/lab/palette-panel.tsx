@@ -126,7 +126,7 @@ function SwatchRow({ swatch, paints, share }: { swatch: Swatch; paints: Map<stri
 }
 
 /** One dot per part, in the paint's colour; a touch is a small dot. */
-function RecipeDots({ recipe, paints }: { recipe: Recipe; paints: Map<string, Paint> }) {
+export function RecipeDots({ recipe, paints }: { recipe: Recipe; paints: Map<string, Paint> }) {
   if (recipe.parts.length === 0) return <span className="text-xs text-muted">No paints</span>;
   return (
     <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -155,7 +155,7 @@ function Dot({ hex, small }: { hex?: string; small?: boolean }) {
   );
 }
 
-function QualityMark({ quality }: { quality: Recipe["quality"] }) {
+export function QualityMark({ quality }: { quality: Recipe["quality"] }) {
   if (quality === "good") return <span className="text-ink" aria-label="good match">●</span>;
   if (quality === "close") return <span className="text-muted" aria-label="close match">◐</span>;
   return <span className="text-accent" aria-label="cannot match">⚠</span>;

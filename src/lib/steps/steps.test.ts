@@ -1,0 +1,183 @@
+import { describe, expect, it } from "vitest";
+import { converter, formatHex } from "culori";
+import type { Region } from "@/lib/pipeline/types";
+import type { Swatch } from "@/lib/paint/palette";
+import { buildSteps, colourName, renderLayers, type Medium } from ".";
+
+const toOklab = converter("oklab");
+
+/** A swatch for cluster `i` with the given hex. */
+function swatch(i: number, hex: string): Swatch {
+  const c = toOklab(hex)!;
+  return {
+    id: String(i),
+    clusters: [i],
+    hex: formatHex(hex)!.toUpperCase(),
+    oklab: { l: c.l, a: c.a, b: c.b },
+    count: 0,
+    recipe: { parts: [], resultHex: hex, deltaE: 0, quality: "good" },
+  };
+}
+
+/** One region per cluster with the given area; `top` marks regions touching the top edge. */
+function regions(areas: number[], top: number[] = []): Region[] {
+  return areas.map((area, i) => ({
+    id: i,
+    cluster: i,
+    area,
+    bbox: { x: 0, y: top.includes(i) ? 0 : 10, width: 10, height: 10 },
+    centroid: { x: 5, y: 15 },
+  }));
+}
+
+// Dark to light, as buildPalette sorts them.
+const palette = [
+  swatch(0, "#1E2A1C"), // dark green
+  swatch(1, "#3C5A2E"), // deep green
+  swatch(2, "#6E7F3A"), // mid olive
+  swatch(3, "#8FA6C8"), // light blue (sky)
+  swatch(4, "#B9C9DE"), // pale blue
+  swatch(5, "#FFFDF0"), // near white, small: a highlight
+];
+
+const paintIds = (medium: Medium, areas: number[], top: number[] = []) =>
+  buildSteps(regions(areas, top), palette, medium)
+    .filter((s) => s.kind !== "sketch")
+    .map((s) => s.colourIds.join("+"));
+
+describe("buildSteps", () => {
+  it("always starts with the sketch", () => {
+    for (const m of ["acrylic", "watercolour"] as Medium[]) {
+      const steps = buildSteps(regions([20, 20, 20, 20, 15, 2]), palette, m);
+      expect(steps[0]).toMatchObject({ kind: "sketch", index: 0, colourIds: [], regionIds: [] });
+      steps.forEach((s, i) => expect(s.index).toBe(i));
+    }
+  });
+
+  it("opaque: big masses first, then darks, mids, lights, highlights last", () => {
+    // Sky (3) and dark green (0) are the biggest; olive (2) is the third mass only above 15%.
+    expect(paintIds("acrylic", [30, 10, 8, 40, 9, 3])).toEqual(["3", "0", "1", "2", "4", "5"]);
+    expect(paintIds("oil", [30, 10, 16, 40, 6, 2])).toEqual(["3", "0", "2", "1", "4", "5"]);
+  });
+
+  it("opaque: a region touching the top edge wins a near-tie for the masses", () => {
+    expect(paintIds("gouache", [30, 10, 8, 29, 20, 3])[0]).toBe("0");
+    expect(paintIds("gouache", [30, 10, 8, 29, 20, 3], [3])[0]).toBe("3");
+  });
+
+  it("watercolour: reserve highlights first, then light to dark", () => {
+    const steps = buildSteps(regions([20, 20, 20, 20, 17, 3]), palette, "watercolour");
+    expect(steps[1]).toMatchObject({ kind: "reserve", colourIds: ["5"], regionIds: [5] });
+    expect(steps.slice(2).map((s) => s.colourIds[0])).toEqual(["4", "3", "2", "1", "0"]);
+    expect(steps.slice(2).every((s) => s.kind === "paint")).toBe(true);
+  });
+
+  it("watercolour: a big white area is painted around, not reserved as a highlight", () => {
+    const steps = buildSteps(regions([20, 20, 20, 10, 10, 20]), palette, "watercolour");
+    expect(steps.some((s) => s.kind === "reserve")).toBe(false);
+  });
+
+  it("merges a tiny colour into the step nearest in lightness", () => {
+    // Olive (2) covers 1% and sits nearest to deep green (1) in lightness.
+    const pal = [...palette, swatch(6, "#F5E6A0")]; // 7 colours
+    const steps = buildSteps(regions([30, 20, 1, 20, 15, 3, 11]), pal, "acrylic");
+    const withOlive = steps.find((s) => s.colourIds.includes("2"))!;
+    expect(withOlive.colourIds).toContain("1");
+    expect(withOlive.regionIds).toEqual([1, 2]);
+  });
+
+  it("keeps at least 5 steps: tiny colours are not merged below that", () => {
+    const steps = buildSteps(regions([90, 1, 1, 1, 1, 1].map((x) => x * 10)), palette, "acrylic");
+    expect(steps.filter((s) => s.kind !== "sketch").length).toBeGreaterThanOrEqual(5);
+  });
+
+  it("caps opaque paint steps at 9", () => {
+    const hexes = ["#101010", "#202A20", "#303A50", "#404040", "#505A30", "#606060", "#707A90", "#808080",
+      "#90A060", "#A0A0A0", "#B0B0C0", "#C0C0C0", "#D0C0A0", "#E0E0E0"];
+    const pal = hexes.map((h, i) => swatch(i, h));
+    const steps = buildSteps(regions(hexes.map(() => 7)), pal, "acrylic");
+    const paint = steps.filter((s) => s.kind !== "sketch");
+    expect(paint.length).toBe(9);
+    // Every colour is painted exactly once.
+    expect(paint.flatMap((s) => s.colourIds).sort()).toEqual(pal.map((s) => s.id).sort());
+  });
+
+  it("names steps by colour and keeps names unique", () => {
+    const pal = [swatch(0, "#3C5A2E"), swatch(1, "#3D5B2F"), swatch(2, "#8FA6C8")];
+    const steps = buildSteps(regions([30, 30, 40]), pal, "acrylic", { tinyShare: 0 });
+    const names = steps.map((s) => s.name);
+    expect(names[0]).toBe("Sketch");
+    expect(new Set(names).size).toBe(names.length);
+    expect(names).toContain("Deep green");
+    expect(names).toContain("Deep green 2");
+  });
+
+  it("is deterministic", () => {
+    const a = buildSteps(regions([20, 20, 20, 20, 17, 3]), palette, "acrylic");
+    const b = buildSteps(regions([20, 20, 20, 20, 17, 3]), palette, "acrylic");
+    expect(a).toEqual(b);
+  });
+});
+
+describe("colourName", () => {
+  it.each([
+    ["#B9D3F0", "Pale blue"],
+    ["#1F4FA8", "Deep blue"],
+    ["#2E5E2A", "Deep green"],
+    ["#0E1A0C", "Dark green"],
+    ["#9DBB3C", "Light yellow-green"],
+    ["#C8962E", "Mid ochre"],
+    ["#E8792A", "Mid orange"],
+    ["#C42A2A", "Deep red"],
+    ["#F2A6C0", "Light pink"],
+    ["#6A3D8F", "Deep violet"],
+    ["#6B4A30", "Deep brown"],
+    ["#808080", "Mid grey"],
+    ["#FFFFFF", "White"],
+    ["#000000", "Black"],
+  ])("%s is %s", (hex, name) => {
+    expect(colourName(hex)).toBe(name);
+  });
+});
+
+describe("renderLayers", () => {
+  const regs = [0, 1, 2, 3, 4, 5].map((id) => ({ id, fill: `M${id} 0Z`, d: `M${id} 1Z`, hex: palette[id].hex }));
+  const frame = { width: 100, height: 50, sketch: "M0 0L10 10" };
+
+  it("shows only the sketch on the sketch step", () => {
+    const steps = buildSteps(regions([30, 10, 8, 40, 9, 3]), palette, "acrylic");
+    const scene = renderLayers(steps, regs, 0, frame);
+    expect(scene.paths).toHaveLength(1);
+    expect(scene.paths[0]).toMatchObject({ key: "sketch", d: "M0 0L10 10", fill: "none" });
+  });
+
+  it("fills done steps, fills and outlines the current one, pencils future ones", () => {
+    const steps = buildSteps(regions([30, 10, 8, 40, 9, 3]), palette, "acrylic");
+    const current = 3;
+    const scene = renderLayers(steps, regs, current, frame);
+    for (const st of steps.slice(1)) {
+      const mine = scene.paths.filter((p) => p.key.startsWith(`${st.id}#`));
+      if (st.index < current) {
+        expect(mine.map((p) => p.state)).toEqual(["done"]);
+        expect(mine[0].fill).toBe(palette[Number(st.colourIds[0])].hex);
+      } else if (st.index === current) {
+        const outline = mine.find((p) => p.fill === "none")!;
+        expect(outline).toMatchObject({ stroke: "#C4553A", strokeWidth: 3 });
+        expect(outline.strokeDasharray).toBeTruthy();
+        expect(mine.some((p) => p.fill !== "none")).toBe(true);
+      } else {
+        expect(mine).toHaveLength(1);
+        expect(mine[0]).toMatchObject({ state: "future", fill: "none", strokeWidth: 1 });
+      }
+    }
+    // Outlines of the current step are drawn last, on top.
+    expect(scene.paths.at(-1)!.stroke).toBe("#C4553A");
+  });
+
+  it("fills a reserve step with paper white", () => {
+    const steps = buildSteps(regions([20, 20, 20, 20, 17, 3]), palette, "watercolour");
+    const scene = renderLayers(steps, regs, 2, frame);
+    const reserve = scene.paths.find((p) => p.key.startsWith("reserve:"))!;
+    expect(reserve).toMatchObject({ state: "done", fill: "#FFFFFF" });
+  });
+});
