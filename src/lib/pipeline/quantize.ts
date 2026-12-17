@@ -245,6 +245,26 @@ export function quantize(
     lloyd();
   }
 
+  return assignPalette(image, { L, A, B }, cl, ca, cb, centres, cw);
+}
+
+/**
+ * Assigns every pixel to its nearest palette colour and builds the label map.
+ * L, A, B are the image in OKLab with a and b already multiplied by
+ * chromaWeight; the palette (cl, ca, cb) is in the same scaled space.
+ * Unused colours are dropped and the rest sorted dark to light.
+ */
+export function assignPalette(
+  image: RgbaImage,
+  lab: { L: ArrayLike<number>; A: ArrayLike<number>; B: ArrayLike<number> },
+  cl: Float64Array, ca: Float64Array, cb: Float64Array,
+  centres: number,
+  chromaWeight: number,
+): QuantizeResult {
+  const { width, height } = image;
+  const n = width * height;
+  const { L, A, B } = lab;
+  const cw = chromaWeight;
   // Assign every pixel, caching by colour (smoothed images repeat colours a lot).
   const raw = new Uint8Array(n);
   const counts = new Uint32Array(centres);

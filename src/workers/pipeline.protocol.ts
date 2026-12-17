@@ -2,7 +2,16 @@
 import type { Cluster } from "@/lib/pipeline/types";
 import type { ClusterValue } from "@/lib/pipeline/values";
 
+export type Smoother = "kuwahara" | "slic";
+export type PaletteMethod = "kmeans" | "meanshift";
+
 export type PipelineSettings = {
+  smoother: Smoother;
+  palette: PaletteMethod;
+  /** SLIC cell size in px. */
+  slicSize: number;
+  /** Mean-shift bandwidth (OKLab). */
+  bandwidth: number;
   /** Maximum number of colours, 4-16 (near-duplicates are dropped). */
   k: number;
   /** Kuwahara radius, 2-8. */

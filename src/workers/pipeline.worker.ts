@@ -7,7 +7,9 @@ import {
   cleanRegions,
   kuwahara,
   loadImage,
+  meanShift,
   quantize,
+  slic,
   recount,
   renderClusters,
   renderValues,
@@ -63,11 +65,26 @@ async function handle(req: PipelineRequest): Promise<PipelineResponse> {
   }
   image = await stage(image, req.imageKey, () => loadImage(req.file!), (ms) => (timings.load = ms));
 
-  const kSmooth = `${req.imageKey}|r${s.radius}`;
-  smoothed = await stage(smoothed, kSmooth, () => kuwahara(image!.value, s.radius), (ms) => (timings.smooth = ms));
+  const kSmooth =
+    s.smoother === "slic" ? `${req.imageKey}|slic${s.slicSize}` : `${req.imageKey}|r${s.radius}`;
+  smoothed = await stage(
+    smoothed,
+    kSmooth,
+    () => (s.smoother === "slic" ? slic(image!.value, { size: s.slicSize }).image : kuwahara(image!.value, s.radius)),
+    (ms) => (timings.smooth = ms),
+  );
 
-  const kQuant = `${kSmooth}|k${s.k}|s${s.seed}`;
-  quantized = await stage(quantized, kQuant, () => quantize(smoothed!.value, s.k, s.seed), (ms) => (timings.quantize = ms));
+  const kQuant =
+    s.palette === "meanshift" ? `${kSmooth}|ms${s.bandwidth}|k${s.k}` : `${kSmooth}|k${s.k}|s${s.seed}`;
+  quantized = await stage(
+    quantized,
+    kQuant,
+    () =>
+      s.palette === "meanshift"
+        ? meanShift(smoothed!.value, { bandwidth: s.bandwidth, maxColours: s.k })
+        : quantize(smoothed!.value, s.k, s.seed),
+    (ms) => (timings.quantize = ms),
+  );
 
   const kClean = `${kQuant}|m${s.minAreaPercent}`;
   cleaned = await stage(

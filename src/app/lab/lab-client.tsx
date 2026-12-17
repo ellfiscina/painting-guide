@@ -9,7 +9,12 @@ import type {
 } from "@/workers/pipeline.protocol";
 import { STAGES } from "@/workers/pipeline.protocol";
 
-const DEFAULTS: PipelineSettings = { k: 8, radius: 4, minAreaPercent: 0.25, tolerance: 1.5, sketchAreaPercent: 1, seed: 1 };
+const DEFAULTS: PipelineSettings = {
+  smoother: "kuwahara",
+  palette: "kmeans",
+  slicSize: 12,
+  bandwidth: 0.05,
+  k: 8, radius: 4, minAreaPercent: 0.25, tolerance: 1.5, sketchAreaPercent: 1, seed: 1 };
 const DEBOUNCE_MS = 120;
 
 type Photo = { key: string; file: Blob; name: string };
@@ -125,11 +130,26 @@ export function LabClient() {
         <h1 className="text-3xl">Lab</h1>
         <DropZone onFile={openFile} current={photo?.name} />
         <Gallery names={gallery} current={photo?.key} onPick={openTest} />
+        <section className="flex flex-col gap-2">
+          <Toggle value={settings.smoother} onChange={(smoother) => set({ smoother })}
+            options={[["kuwahara", "Kuwahara"], ["slic", "SLIC"]]} />
+          <Toggle value={settings.palette} onChange={(palette) => set({ palette })}
+            options={[["kmeans", "k-means"], ["meanshift", "Mean-shift"]]} />
+        </section>
         <section className="flex flex-col gap-1">
+          {settings.palette === "meanshift" && (
+            <Slider label="Bandwidth" value={settings.bandwidth} min={0.02} max={0.12} step={0.005}
+              format={(v) => v.toFixed(3)} onChange={(bandwidth) => set({ bandwidth })} />
+          )}
           <Slider label="Max colours" value={settings.k} min={4} max={16} step={1}
             onChange={(k) => set({ k })} />
-          <Slider label="Smoothing radius" value={settings.radius} min={2} max={8} step={1}
-            onChange={(radius) => set({ radius })} />
+          {settings.smoother === "slic" ? (
+            <Slider label="Cell size" value={settings.slicSize} min={6} max={30} step={1}
+              format={(v) => `${v} px`} onChange={(slicSize) => set({ slicSize })} />
+          ) : (
+            <Slider label="Smoothing radius" value={settings.radius} min={2} max={8} step={1}
+              onChange={(radius) => set({ radius })} />
+          )}
           <Slider label="Min region size" value={settings.minAreaPercent} min={0} max={2} step={0.05}
             format={(v) => `${v.toFixed(2)} %`} onChange={(minAreaPercent) => set({ minAreaPercent })} />
           <Slider label="Outline tolerance" value={settings.tolerance} min={0.25} max={5} step={0.25}
@@ -145,7 +165,7 @@ export function LabClient() {
         {result ? (
           <>
             <Panel title="Original"><Raster r={result} buffer={result.original} /></Panel>
-            <Panel title="Smoothed"><Raster r={result} buffer={result.smoothed} /></Panel>
+            <Panel title={settings.smoother === "slic" ? "SLIC cells" : "Smoothed"}><Raster r={result} buffer={result.smoothed} /></Panel>
             <Panel title="Colour blocks"><Raster r={result} buffer={result.blocks} /></Panel>
             <Panel title="Sketch"><Sketch r={result} /></Panel>
             <Panel title="Values"><Raster r={result} buffer={result.values} /></Panel>
@@ -227,6 +247,22 @@ function Gallery({ names, current, onPick }: {
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={`/test-images/${encodeURIComponent(n)}`} alt={n} loading="lazy"
             className="h-full w-full object-cover" />
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function Toggle<T extends string>({ value, options, onChange }: {
+  value: T; options: [T, string][]; onChange: (v: T) => void;
+}) {
+  return (
+    <div className="flex rounded-xl border border-line bg-surface p-1" role="radiogroup">
+      {options.map(([v, label]) => (
+        <button key={v} type="button" role="radio" aria-checked={value === v} onClick={() => onChange(v)}
+          className={`min-h-12 flex-1 rounded-lg text-sm transition-colors ${
+            value === v ? "bg-accent text-surface" : "text-ink"}`}>
+          {label}
         </button>
       ))}
     </div>

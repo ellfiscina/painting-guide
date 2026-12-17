@@ -51,3 +51,5 @@ export {
   type SketchOptions,
 } from "./sketch";
 export { traceBorders, smoothOpen, type Borders } from "./borders";
+export { meanShift, DEFAULT_MEANSHIFT_OPTIONS, type MeanShiftOptions } from "./meanshift";
+export { slic, DEFAULT_SLIC_OPTIONS, type SlicOptions, type SlicResult } from "./slic";
