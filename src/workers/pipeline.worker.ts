@@ -6,7 +6,6 @@
 import { buildPalette, paintSetKey, watercolourSet, withSwatchColours, type Swatch } from "@/lib/paint";
 import {
   clusterMeans,
-  isFullCrop,
   cleanRegions,
   kuwahara,
   loadImage,
@@ -31,6 +30,7 @@ import {
   type QuantizeResult,
   type RgbaImage,
 } from "@/lib/pipeline";
+import { imageCacheKey } from "./pipeline.protocol";
 import type {
   ClusterInfo,
   PipelineRequest,
@@ -43,6 +43,8 @@ import { buildSteps, isOpaque, type LayerRegion, type Step } from "@/lib/steps";
 type Cached<T> = { key: string; value: T } | null;
 
 let photo: Cached<Blob> = null;
+/** Saved 600 px pixels for the photo, keyed like `image`. */
+let saved: Cached<RgbaImage> = null;
 let image: Cached<RgbaImage> = null;
 let smoothed: Cached<RgbaImage> = null;
 let quantized: Cached<QuantizeResult> = null;
@@ -86,16 +88,26 @@ async function handle(req: PipelineRequest): Promise<PipelineResponse> {
   const t0 = performance.now();
   const timings = {} as StageTimings;
 
-  if (req.file) photo = { key: req.imageKey, value: req.file };
+  if (req.file) {
+    photo = { key: req.imageKey, value: req.file };
+    const px = req.pixels;
+    saved = px
+      ? { key: imageCacheKey(req.imageKey, px.crop), value: { width: px.width, height: px.height, data: new Uint8ClampedArray(px.data) } }
+      : null;
+  }
   if (photo?.key !== req.imageKey) {
     return { type: "error", requestId: req.requestId, needsFile: true, message: "Photo not loaded" };
   }
   // Every later stage is keyed by the photo and its crop.
-  const imageKey = isFullCrop(s.crop)
-    ? req.imageKey
-    : `${req.imageKey}|crop${[s.crop!.x, s.crop!.y, s.crop!.w, s.crop!.h].map((v) => v.toFixed(4)).join(",")}`;
+  const imageKey = imageCacheKey(req.imageKey, s.crop);
   const file = photo.value;
-  image = await stage(image, imageKey, () => loadImage(file, undefined, undefined, s.crop), (ms) => (timings.load = ms));
+  const pixels = saved?.key === imageKey ? saved.value : null;
+  image = await stage(
+    image,
+    imageKey,
+    () => pixels ?? loadImage(file, undefined, undefined, s.crop),
+    (ms) => (timings.load = ms),
+  );
 
   const kSmooth =
     s.smoother === "slic" ? `${imageKey}|slic${s.slicSize}` : `${imageKey}|r${s.radius}`;

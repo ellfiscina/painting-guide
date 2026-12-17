@@ -18,6 +18,15 @@ export default function PaintPage() {
   const { viewport, content } = usePinchZoom();
   useWakeLock();
 
+  // Starting to paint saves the project on the device; from then on every
+  // step is saved, so closing the tab comes back to the same step.
+  const fresh = project?.pipeline.fresh;
+  const unsaved = project?.saveState.kind === "unsaved";
+  const save = project?.save;
+  useEffect(() => {
+    if (fresh && unsaved) save?.();
+  }, [fresh, unsaved, save]);
+
   const stepNames = project?.stepNames;
   const steps = useMemo(() => {
     if (!result) return [];

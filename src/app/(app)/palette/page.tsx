@@ -2,12 +2,12 @@
 
 import Link from "next/link";
 import { useMemo } from "react";
-import { recipeText, shortPaintNames, watercolourSet } from "@/lib/paint";
-import { highlightLayers, isOpaque, swatchNames } from "@/lib/steps";
-import { RecipeEquation } from "@/components/paints";
+import { recipeText, shortPaintNames, watercolourSet, type Paint, type Swatch } from "@/lib/paint";
+import { highlightLayers, isOpaque, swatchNames, type Medium } from "@/lib/steps";
+import { PaintLegend, RecipeEquation } from "@/components/paints";
 import { useProjectWithPhoto } from "@/components/project";
 import { useSavePalette } from "@/components/save-palette";
-import { ArrowLeft, ArrowRight, Button, Fit, IconLink, PipelineError, SceneSvg, Screen, Title, Working } from "@/components/ui";
+import { ArrowLeft, ArrowRight, Button, Fit, IconLink, PipelineError, Raster, SceneSvg, Screen, Title, Working } from "@/components/ui";
 
 export default function PalettePage() {
   const project = useProjectWithPhoto();
@@ -37,6 +37,8 @@ export default function PalettePage() {
   const size = many ? 56 : 72;
 
   return (
+    <>
+    <div className="print:hidden">
     <Screen
       bar={<>
         <IconLink href="/setup" label="Back"><ArrowLeft /></IconLink>
@@ -109,6 +111,49 @@ export default function PalettePage() {
         </Link>
       </aside>
     </Screen>
+    </div>
+    {result && set && (
+      <PrintPalette palette={palette} names={names} paints={paints} short={short} setName={set.name}
+        allPaints={set.paints} medium={project.settings.medium}
+        image={<Raster width={result.width} height={result.height} buffer={result.blocks} className="rounded-lg" />}
+        aspect={result.width / result.height} />
+    )}
+    </>
+  );
+}
+
+const MEDIUM_LABEL: Record<Medium, string> = { acrylic: "Acrylic", oil: "Oil", gouache: "Gouache", watercolour: "Watercolour" };
+
+/** The palette on paper: every colour with its mix, the paints and the blocked image. */
+function PrintPalette({ palette, names, paints, short, setName, allPaints, medium, image, aspect }: {
+  palette: Swatch[]; names: Map<string, string>; paints: Map<string, Paint>; short: Map<string, string>;
+  setName: string; allPaints: Paint[]; medium: Medium; image: React.ReactNode; aspect: number;
+}) {
+  return (
+    <div className="hidden bg-white text-ink print:block">
+      <div className="mb-6 flex items-start justify-between gap-8">
+        <div>
+          <h1 className="text-[32px] leading-tight">My palette</h1>
+          <p className="text-[14px] text-muted">{MEDIUM_LABEL[medium]} · {setName} · {palette.length} colours</p>
+          <div className="mt-4"><PaintLegend paints={allPaints} /></div>
+        </div>
+        <div className="shrink-0" style={{ width: aspect >= 1 ? 220 : 220 * aspect, height: aspect >= 1 ? 220 / aspect : 220 }}>{image}</div>
+      </div>
+      <ul className="grid grid-cols-2 gap-x-8">
+        {palette.map((s) => (
+          <li key={s.id} className="flex break-inside-avoid items-center gap-4 border-t border-line py-3">
+            <span className="h-12 w-12 shrink-0 rounded-full border border-ink/15" style={{ background: s.hex }} />
+            <span className="flex min-w-0 flex-col gap-1.5">
+              <span className="text-[15px] font-semibold">{names.get(s.id)}</span>
+              <RecipeEquation recipe={s.recipe} paints={paints} names={short} size="sm" />
+              <span className="text-[12px] text-muted">
+                {s.recipe.quality === "cannot-match" ? "Closest mix; your paints can't quite reach this colour." : recipeText(s.recipe, short)}
+              </span>
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 

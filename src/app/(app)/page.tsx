@@ -2,7 +2,9 @@
 
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
+import { MyPaintings } from "@/components/my-paintings";
 import { useProject } from "@/components/project";
+import { useSavedProjects } from "@/components/saved-projects";
 import { Button, Logo, Screen } from "@/components/ui";
 
 const EXAMPLES = [
@@ -12,7 +14,9 @@ const EXAMPLES = [
 ];
 
 export default function UploadPage() {
-  const { openPhoto } = useProject();
+  const { openPhoto, openSaved, forgetSaved } = useProject();
+  const saved = useSavedProjects();
+  const [opening, setOpening] = useState<string | null>(null);
   const router = useRouter();
   const [over, setOver] = useState(false);
   const [loading, setLoading] = useState<string | null>(null);
@@ -43,6 +47,24 @@ export default function UploadPage() {
     }
   };
 
+  const resume = async (id: string) => {
+    setOpening(id);
+    setError(null);
+    if (await openSaved(id)) {
+      router.push("/paint");
+    } else {
+      setError("Couldn't open that painting.");
+      setOpening(null);
+    }
+  };
+
+  const remove = (id: string) => {
+    forgetSaved(id);
+    void saved.remove(id);
+  };
+
+  const hasSaved = (saved.projects?.length ?? 0) > 0;
+
   const picked = (e: React.ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0];
     e.target.value = "";
@@ -60,14 +82,14 @@ export default function UploadPage() {
         if (f) open(f);
       }}
     >
-      <Screen bar={<Logo />} className="flex-col items-center justify-center overflow-y-auto">
-        <div className="flex w-full max-w-[680px] flex-col items-center gap-8 pb-6">
+      <Screen bar={<Logo />} className="flex-col items-center overflow-y-auto">
+        <div className={`my-auto flex w-full max-w-[680px] flex-col items-center pb-6 ${hasSaved ? "gap-6" : "gap-8"}`}>
           <div className="flex flex-col items-center gap-3 text-center">
-            <h1 className="text-[44px] leading-tight lg:text-[56px]">Paint from any photo</h1>
+            <h1 className={`leading-tight ${hasSaved ? "text-[36px] lg:text-[40px]" : "text-[44px] lg:text-[56px]"}`}>Paint from any photo</h1>
             <p className="text-lg text-muted">Add a picture. Get your colours, mixes and steps.</p>
           </div>
 
-          <div className={`flex h-[300px] w-full flex-col items-center justify-center gap-5 rounded-[28px] border-2 border-dashed transition-colors ${
+          <div className={`flex ${hasSaved ? "h-[200px] gap-4" : "h-[300px] gap-5"} w-full flex-col items-center justify-center rounded-[28px] border-2 border-dashed transition-colors ${
             over ? "border-accent bg-accent-soft" : "border-line bg-surface"}`}>
             <ImageIcon />
             <p className="text-xl font-semibold">Drop a photo here</p>
@@ -97,7 +119,11 @@ export default function UploadPage() {
             ))}
           </div>
 
-          {error ? <p className="text-sm text-accent">{error}</p> : <p className="text-sm text-muted">No account needed</p>}
+          {error || saved.error
+            ? <p className="text-sm text-accent">{error ?? saved.error}</p>
+            : !hasSaved && <p className="text-sm text-muted">No account needed</p>}
+
+          {hasSaved && <MyPaintings projects={saved.projects!} onOpen={resume} onDelete={remove} opening={opening} />}
         </div>
       </Screen>
     </div>

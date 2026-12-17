@@ -238,3 +238,16 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
     </div>
   );
 }
+
+/** A message at the top of the screen, with a button to close it. */
+export function Toast({ message, onClose }: { message: string; onClose: () => void }) {
+  return (
+    <div role="alert" className="fixed inset-x-0 top-4 z-50 flex justify-center px-6 print:hidden">
+      <div className="flex max-w-[640px] items-center gap-4 rounded-2xl bg-ink py-2 pl-6 pr-2 text-[15px] text-surface shadow-xl">
+        <p>{message}</p>
+        <button type="button" onClick={onClose} aria-label="Close"
+          className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full hover:bg-surface/10"><Close /></button>
+      </div>
+    </div>
+  );
+}
