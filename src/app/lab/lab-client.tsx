@@ -105,10 +105,13 @@ export function LabClient() {
   }, [photo, settings, send]);
 
   useEffect(() => {
-    fetch("/test-images/index.json")
-      .then((r) => (r.ok ? r.json() : []))
-      .then((names: string[]) => setGallery(names))
-      .catch(() => setGallery([]));
+    // Built-in samples ship with the site; test-images/ exist only in dev.
+    const list = (dir: string) =>
+      fetch(`/${dir}/index.json`)
+        .then((r) => (r.ok ? r.json() : []))
+        .then((names: string[]) => names.map((n) => `${dir}/${n}`))
+        .catch(() => [] as string[]);
+    Promise.all([list("samples"), list("test-images")]).then(([a, b]) => setGallery([...a, ...b]));
   }, []);
 
   const openFile = (file: File) => {
@@ -118,8 +121,8 @@ export function LabClient() {
 
   const openTest = async (name: string) => {
     setError(null);
-    const res = await fetch(`/test-images/${encodeURIComponent(name)}`);
-    setPhoto({ key: `test:${name}`, file: await res.blob(), name });
+    const res = await fetch(`/${name.split("/").map(encodeURIComponent).join("/")}`);
+    setPhoto({ key: `test:${name}`, file: await res.blob(), name: name.split("/").pop()! });
   };
 
   const set = (patch: Partial<PipelineSettings>) => setSettings((s) => ({ ...s, ...patch }));
@@ -245,7 +248,7 @@ function Gallery({ names, current, onPick }: {
           }`}
         >
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={`/test-images/${encodeURIComponent(n)}`} alt={n} loading="lazy"
+          <img src={`/${n.split("/").map(encodeURIComponent).join("/")}`} alt={n} loading="lazy"
             className="h-full w-full object-cover" />
         </button>
       ))}
