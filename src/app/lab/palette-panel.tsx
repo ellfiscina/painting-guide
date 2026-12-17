@@ -14,6 +14,7 @@ import {
   type PaintSet,
   type Recipe,
   type Swatch,
+  WATER,
 } from "@/lib/paint";
 
 const CUSTOM_KEY = "paint-guide:custom-set";
@@ -126,20 +127,20 @@ function SwatchRow({ swatch, paints, share }: { swatch: Swatch; paints: Map<stri
 }
 
 /** One dot per part, in the paint's colour; a touch is a small dot. */
-function RecipeDots({ recipe, paints }: { recipe: Recipe; paints: Map<string, Paint> }) {
+export function RecipeDots({ recipe, paints }: { recipe: Recipe; paints: Map<string, Paint> }) {
   if (recipe.parts.length === 0) return <span className="text-xs text-muted">No paints</span>;
   return (
     <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
       {recipe.parts.map((part, i) => {
-        const p = paints.get(part.paintId);
+        const p = paints.get(part.paintId) ?? (part.paintId === WATER.id ? WATER : undefined);
         const label = `${part.amount < 1 ? "a touch of" : part.amount} ${p?.name ?? part.paintId}`;
         return (
           <span key={part.paintId} className="flex items-center gap-0.5" title={label} aria-label={label}>
             {i > 0 && <span className="mr-1 text-xs text-muted">+</span>}
             {part.amount < 1 ? (
-              <Dot hex={p?.hex} small />
+              <Dot hex={p?.hex} small water={p === WATER} />
             ) : (
-              Array.from({ length: part.amount }, (_, k) => <Dot key={k} hex={p?.hex} />)
+              Array.from({ length: part.amount }, (_, k) => <Dot key={k} hex={p?.hex} water={p === WATER} />)
             )}
           </span>
         );
@@ -148,14 +149,15 @@ function RecipeDots({ recipe, paints }: { recipe: Recipe; paints: Map<string, Pa
   );
 }
 
-function Dot({ hex, small }: { hex?: string; small?: boolean }) {
+/** A paint dot; water is a white dot with a dashed blue rim. */
+function Dot({ hex, small, water }: { hex?: string; small?: boolean; water?: boolean }) {
   return (
-    <span className={`inline-block rounded-full border border-ink/20 ${small ? "h-2 w-2" : "h-4 w-4"}`}
+    <span className={`inline-block rounded-full border ${water ? "border-dashed border-sky-500" : "border-ink/20"} ${small ? "h-2 w-2" : "h-4 w-4"}`}
       style={{ background: hex ?? "transparent" }} />
   );
 }
 
-function QualityMark({ quality }: { quality: Recipe["quality"] }) {
+export function QualityMark({ quality }: { quality: Recipe["quality"] }) {
   if (quality === "good") return <span className="text-ink" aria-label="good match">●</span>;
   if (quality === "close") return <span className="text-muted" aria-label="close match">◐</span>;
   return <span className="text-accent" aria-label="cannot match">⚠</span>;

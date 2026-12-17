@@ -45,6 +45,22 @@ export const EXTENDED_SET: PaintSet = {
 
 export const BUILT_IN_SETS: PaintSet[] = [STARTER_SET, EXTENDED_SET];
 
+/** Stands in for white in watercolour: tints come from adding water, so the paper shows through. */
+export const WATER: Paint = { id: "water", name: "Water", hex: "#FFFFFF" };
+
+/**
+ * The set as used for watercolour: white paints (near-white, unsaturated)
+ * are replaced by water, mixed as if it were the white of the paper.
+ */
+export function watercolourSet(set: PaintSet): PaintSet {
+  const isWhite = (hex: string) => {
+    const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+    return Math.min(r, g, b) >= 225 && Math.max(r, g, b) - Math.min(r, g, b) <= 20;
+  };
+  const paints = set.paints.filter((p) => !isWhite(p.hex) && p.id !== WATER.id);
+  return { ...set, id: `${set.id}:watercolour`, paints: [WATER, ...paints] };
+}
+
 const HEX = /^#[0-9a-f]{6}$/i;
 
 export function isValidHex(hex: string): boolean {

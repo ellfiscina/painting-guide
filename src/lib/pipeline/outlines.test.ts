@@ -65,6 +65,14 @@ describe("simplifyRing and chaikin", () => {
     expect(chaikin(sq, 2)).toHaveLength(16);
   });
 
+  it("caps Chaikin cuts on long segments", () => {
+    const big: Point[] = [{ x: 0, y: 0 }, { x: 400, y: 0 }, { x: 400, y: 400 }, { x: 0, y: 400 }];
+    expect(chaikin(big, 1)[0]).toEqual({ x: 100, y: 0 });
+    const [a, b] = chaikin(big, 1, 3);
+    expect(a.x).toBeCloseTo(3);
+    expect(b.x).toBeCloseTo(397);
+  });
+
   it("writes closed SVG paths", () => {
     expect(ringsToPath([[{ x: 0, y: 0 }, { x: 1.234, y: 0 }, { x: 1, y: 1 }]])).toBe("M0 0L1.23 0L1 1Z");
   });

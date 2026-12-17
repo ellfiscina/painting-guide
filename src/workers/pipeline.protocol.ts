@@ -2,6 +2,7 @@
 import type { Cluster } from "@/lib/pipeline/types";
 import type { ClusterValue } from "@/lib/pipeline/values";
 import type { PaintSet, Swatch } from "@/lib/paint";
+import type { LayerRegion, Medium, Step } from "@/lib/steps";
 
 export type Smoother = "kuwahara" | "slic";
 export type PaletteMethod = "kmeans" | "meanshift";
@@ -26,9 +27,11 @@ export type PipelineSettings = {
   seed: number;
   /** Paints the recipes may use. */
   paintSet: PaintSet;
+  /** Sets the order of the painting steps. */
+  medium: Medium;
 };
 
-export const STAGES = ["load", "smooth", "quantize", "clean", "swatch", "values", "sketch", "palette", "render"] as const;
+export const STAGES = ["load", "smooth", "quantize", "clean", "swatch", "values", "sketch", "palette", "outlines", "steps", "render"] as const;
 export type Stage = (typeof STAGES)[number];
 
 /** Time per stage in ms; null when the stage's result was reused from cache. */
@@ -64,6 +67,10 @@ export type PipelineResult = {
   /** Merged swatches, dark to light, each with a recipe. */
   palette: Swatch[];
   regionCount: number;
+  /** Painting steps: the sketch first, then colour layers in medium order. */
+  steps: Step[];
+  /** Colour-block regions as outlines in their palette colour, for the step layers. */
+  layers: LayerRegion[];
   timings: StageTimings;
   totalMs: number;
 };

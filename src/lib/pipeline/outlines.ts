@@ -103,8 +103,13 @@ export function marchingSquares(
   });
 }
 
-/** Chaikin corner cutting on a closed ring. */
-export function chaikin(ring: Point[], iterations: number): Point[] {
+/**
+ * Chaikin corner cutting on a closed ring. Each cut is a quarter of the
+ * segment, but at most `maxCut` px: after simplification a straight run
+ * (such as the image frame) is one long segment, and an uncapped cut would
+ * slice a big corner off the shape.
+ */
+export function chaikin(ring: Point[], iterations: number, maxCut = Infinity): Point[] {
   let pts = ring;
   for (let it = 0; it < iterations; it++) {
     if (pts.length < 3) return pts;
@@ -112,9 +117,11 @@ export function chaikin(ring: Point[], iterations: number): Point[] {
     for (let i = 0; i < pts.length; i++) {
       const p = pts[i];
       const q = pts[(i + 1) % pts.length];
+      const len = Math.hypot(q.x - p.x, q.y - p.y);
+      const t = len > 0 ? Math.min(0.25, maxCut / len) : 0.25;
       out.push(
-        { x: 0.75 * p.x + 0.25 * q.x, y: 0.75 * p.y + 0.25 * q.y },
-        { x: 0.25 * p.x + 0.75 * q.x, y: 0.25 * p.y + 0.75 * q.y },
+        { x: p.x + t * (q.x - p.x), y: p.y + t * (q.y - p.y) },
+        { x: q.x - t * (q.x - p.x), y: q.y - t * (q.y - p.y) },
       );
     }
     pts = out;
