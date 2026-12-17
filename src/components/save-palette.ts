@@ -81,13 +81,18 @@ export async function drawPaletteCard(result: PipelineResult, set: PaintSet, med
     dot(ctx, pad + 42, y + rowH / 2, 42, s.hex);
     ctx.fillStyle = INK;
     ctx.font = `600 30px ${ui}`;
-    ctx.fillText(names.get(s.id) ?? "", pad + 112, y + 46);
-    drawRecipe(ctx, s, paints, pad + 112, y + 84);
+    const name = names.get(s.id) ?? "";
+    ctx.fillText(name, pad + 112, y + 46);
+    const nameEnd = pad + 112 + ctx.measureText(name).width;
+    // The words go on the name's line, right-aligned, so a long row of dots
+    // below never runs into them; squeezed if they would reach the name.
     ctx.fillStyle = MUTED;
     ctx.font = `400 22px ${ui}`;
     ctx.textAlign = "right";
-    ctx.fillText(s.recipe.quality === "cannot-match" ? "closest mix" : recipeText(s.recipe, short), W - pad, y + 92);
+    const words = s.recipe.quality === "cannot-match" ? "closest mix" : recipeText(s.recipe, short);
+    ctx.fillText(words, W - pad, y + 44, Math.max(120, W - pad - nameEnd - 32));
     ctx.textAlign = "left";
+    drawRecipe(ctx, s, paints, pad + 112, y + 84);
   });
 
   // The paints used.

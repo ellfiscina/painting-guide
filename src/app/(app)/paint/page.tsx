@@ -3,12 +3,12 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { shortPaintNames, watercolourSet, type Paint, type Swatch } from "@/lib/paint";
-import { isOpaque, renderLayers, swatchNames, type Step } from "@/lib/steps";
+import { applyRenames, isOpaque, renderLayers, stepColour, swatchNames, type Step } from "@/lib/steps";
 import { RecipeEquation } from "@/components/paints";
 import { useProjectWithPhoto } from "@/components/project";
 import { usePinchZoom } from "@/components/use-pinch-zoom";
 import { useWakeLock } from "@/components/use-wake-lock";
-import { ArrowLeft, ArrowRight, Check, Close, Fit, IconLink, PencilIcon, Raster, SceneSvg, Screen, Working } from "@/components/ui";
+import { ArrowLeft, ArrowRight, Check, Close, Fit, IconLink, PencilIcon, PipelineError, Raster, SceneSvg, Screen, Working } from "@/components/ui";
 
 export default function PaintPage() {
   const project = useProjectWithPhoto();
@@ -18,10 +18,12 @@ export default function PaintPage() {
   const { viewport, content } = usePinchZoom();
   useWakeLock();
 
-  const steps = useMemo(
-    () => (result?.steps ?? []).map((s) => ({ ...s, name: project?.stepNames[s.id] ?? s.name })),
-    [result, project?.stepNames],
-  );
+  const stepNames = project?.stepNames;
+  const steps = useMemo(() => {
+    if (!result) return [];
+    const renamed = applyRenames(result.steps, result.palette, stepNames ?? {});
+    return result.steps.map((s) => ({ ...s, name: renamed.get(s.id) ?? s.name }));
+  }, [result, stepNames]);
   const current = Math.max(0, Math.min(project?.step ?? 0, steps.length - 1));
   const step = steps[current];
   const scene = useMemo(
@@ -57,7 +59,10 @@ export default function PaintPage() {
     <Screen
       bar={<>
         <IconLink href="/palette" label="Close"><Close /></IconLink>
-        {step && <StepTitle key={step.id} step={step} onRename={(name) => project.renameStep(step.id, name)} />}
+        {step && <StepTitle key={step.id} step={step} onRename={(name) => {
+          const colour = result && stepColour(step, result.palette);
+          if (colour) project.renameStep(step.id, name, colour);
+        }} />}
         <div className="flex-1" />
         {steps.length > 0 && (
           <div className="flex items-center gap-3.5" aria-label={`Step ${current + 1} of ${steps.length}`}>
@@ -83,13 +88,14 @@ export default function PaintPage() {
               ) : null}
             </div>
           </div>
-          <Working show={!result || project.pipeline.busy} />
+          <Working show={(!result || project.pipeline.busy) && !project.pipeline.error} />
+          <PipelineError busy={project.pipeline.busy} error={project.pipeline.error} />
         </div>
       </div>
 
       <div className="flex h-24 shrink-0 items-center gap-6 rounded-[20px] bg-surface px-6">
         <div className="flex min-w-0 flex-1 items-center gap-7 overflow-x-auto py-2">
-          {step && <StepColours step={step} swatches={swatches} names={names} paints={set.paints} />}
+          {step && <StepColours key={step.id} step={step} swatches={swatches} names={names} paints={set.paints} />}
         </div>
         <button type="button" aria-label="Hold to see the photo"
           onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); setPeek(true); }}
@@ -166,22 +172,49 @@ function StepColours({ step, swatches, names, paints }: {
       </div>
     );
   }
-  return step.colourIds.map((id, i) => {
-    const s = swatches.get(id);
-    if (!s) return null;
-    return (
-      <div key={id} className="flex shrink-0 items-center gap-7">
+  const colours = step.colourIds.map((id) => swatches.get(id)).filter((c): c is Swatch => !!c);
+  const recipe = (sw: Swatch) => (
+    <div className="flex flex-col gap-1.5">
+      <span className="flex items-center gap-1.5 text-[13px] text-muted">
+        {names.get(sw.id)}
+        {sw.recipe.quality === "cannot-match" && <span className="font-bold text-accent" title="No close mix with your paints">!</span>}
+      </span>
+      <RecipeEquation recipe={sw.recipe} paints={paintMap} names={short} size="sm" />
+    </div>
+  );
+  // Two short recipes fit side by side; otherwise show one at a time, picked by its colour.
+  const parts = colours.reduce((n, c) => n + c.recipe.parts.reduce((m, p) => m + Math.max(1, p.amount), 0), 0);
+  if (colours.length <= 2 && parts <= 12) {
+    return colours.map((sw, i) => (
+      <div key={sw.id} className="flex shrink-0 items-center gap-7">
         {i > 0 && <span className="h-[52px] w-px bg-line" aria-hidden />}
-        <div className="flex flex-col gap-1.5">
-          <span className="flex items-center gap-1.5 text-[13px] text-muted">
-            {names.get(id)}
-            {s.recipe.quality === "cannot-match" && <span className="font-bold text-accent" title="No close mix with your paints">!</span>}
-          </span>
-          <RecipeEquation recipe={s.recipe} paints={paintMap} names={short} size="sm" />
-        </div>
+        {recipe(sw)}
       </div>
-    );
-  });
+    ));
+  }
+  return <PickOne colours={colours} render={recipe} />;
+}
+
+/** Colour tabs for a step with many colours, and the picked colour's recipe. */
+function PickOne({ colours, render }: { colours: Swatch[]; render: (s: Swatch) => React.ReactNode }) {
+  const [picked, setPicked] = useState(0);
+  const sw = colours[Math.min(picked, colours.length - 1)];
+  return (
+    <div className="flex min-w-0 items-center gap-5">
+      <div className="flex shrink-0" role="tablist" aria-label="Colours in this step">
+        {colours.map((c, i) => (
+          <button key={c.id} type="button" role="tab" aria-selected={c === sw} onClick={() => setPicked(i)}
+            aria-label={`Colour ${i + 1} of ${colours.length}`}
+            className="flex h-12 w-11 items-center justify-center">
+            <span className={`block rounded-full border border-ink/10 transition-all ${c === sw ? "h-9 w-9 ring-[3px] ring-accent" : "h-7 w-7"}`}
+              style={{ background: c.hex }} />
+          </button>
+        ))}
+      </div>
+      <span className="h-[52px] w-px shrink-0 bg-line" aria-hidden />
+      {sw && render(sw)}
+    </div>
+  );
 }
 
 /** One circle per step: current larger with an accent ring, future ones faded. */

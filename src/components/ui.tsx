@@ -150,8 +150,11 @@ export function Raster({ width, height, buffer, className = "" }: {
 }
 
 /**
- * A layer scene as SVG filling its box. Paths keep their screen stroke
- * widths, also inside a zoomed parent that sets --zoom (usePinchZoom).
+ * A layer scene as SVG filling its box. Stroke widths in the scene are
+ * screen px: they are turned into user units from the rendered size, and
+ * divided by --zoom when a zoomed parent sets it (usePinchZoom). This does
+ * not use vector-effect="non-scaling-stroke", which browsers treat
+ * differently under CSS transforms.
  */
 export function SceneSvg({ scene, onPick, className = "" }: {
   scene: LayerScene;
@@ -159,8 +162,22 @@ export function SceneSvg({ scene, onPick, className = "" }: {
   onPick?: (key: string) => void;
   className?: string;
 }) {
+  const ref = useRef<SVGSVGElement>(null);
+  const [rendered, setRendered] = useState(0);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const measure = () => setRendered(el.clientWidth);
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  // User units per screen px at zoom 1.
+  const unit = rendered > 0 ? scene.width / rendered : 1;
+  const len = (px: number) => `calc(${(px * unit).toFixed(3)}px / var(--zoom, 1))`;
   return (
-    <svg viewBox={`0 0 ${scene.width} ${scene.height}`} preserveAspectRatio="none"
+    <svg ref={ref} viewBox={`0 0 ${scene.width} ${scene.height}`} preserveAspectRatio="none"
       className={`block h-full w-full ${className}`} style={{ background: scene.background }}
       onClick={onPick ? (e) => {
         const key = (e.target as Element).getAttribute("data-key");
@@ -169,17 +186,36 @@ export function SceneSvg({ scene, onPick, className = "" }: {
       {scene.paths.map((p) => (
         <path key={p.key} data-key={p.key} d={p.d} fill={p.fill} fillRule="evenodd" stroke={p.stroke}
           style={{
-            strokeWidth: `calc(${p.strokeWidth}px / var(--zoom, 1))`,
-            strokeDasharray: p.strokeDasharray
-              ?.split(/\s+/)
-              .map((n) => `calc(${n}px / var(--zoom, 1))`)
-              .join(" "),
+            strokeWidth: len(p.strokeWidth),
+            strokeDasharray: p.strokeDasharray?.split(/\s+/).map((n) => len(Number(n))).join(" "),
           }}
-          strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke"
+          strokeLinejoin="round" strokeLinecap="round"
           pointerEvents={p.fill === "none" ? "none" : undefined} />
       ))}
     </svg>
   );
+}
+
+/**
+ * Over a preview, when the pipeline failed (a photo that can't be decoded,
+ * a run that timed out): what went wrong and a way back to pick another
+ * photo. Nothing otherwise.
+ */
+export function PipelineError({ busy, error }: { busy: boolean; error: string | null }) {
+  if (error && !busy) {
+    return (
+      <div role="alert" className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-4 rounded-[28px] bg-surface/95 p-8 text-center">
+        <p className="text-xl font-semibold">This photo didn&apos;t work.</p>
+        <p className="max-w-sm text-[15px] text-muted">
+          {/decod/i.test(error) ? "This browser can't open that file. Try a JPEG or PNG." : error}
+        </p>
+        <Link href="/" className="flex min-h-12 items-center rounded-full bg-accent px-6 text-[15px] font-medium text-surface">
+          Choose another photo
+        </Link>
+      </div>
+    );
+  }
+  return null;
 }
 
 /** A sheet over the screen, closed by its button or by tapping outside. */

@@ -15,7 +15,8 @@ import {
   type ReactNode,
 } from "react";
 import { FULL_CROP, type Crop } from "@/lib/pipeline/size";
-import type { Medium } from "@/lib/steps";
+import type { Oklab } from "@/lib/pipeline/types";
+import type { Medium, StepRename } from "@/lib/steps";
 import { DEFAULT_PIPELINE_SETTINGS, type PipelineSettings } from "@/workers/pipeline.protocol";
 import { usePaintSets, type PaintSets } from "./paints";
 import { usePipeline, type Photo } from "./use-pipeline";
@@ -39,9 +40,9 @@ type Project = {
   pipeline: ReturnType<typeof usePipeline>;
   step: number;
   setStep: (index: number) => void;
-  /** Names the user gave to steps, by step id. */
-  stepNames: Record<string, string>;
-  renameStep: (id: string, name: string) => void;
+  /** Names the user gave to steps, by step id, with the step's colour (see applyRenames). */
+  stepNames: Record<string, StepRename>;
+  renameStep: (id: string, name: string, colour: Oklab) => void;
   /** Swatch picked on /palette. */
   selected: string | null;
   select: (id: string | null) => void;
@@ -54,7 +55,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
   const [photoUrl, setPhotoUrl] = useState<string | null>(null);
   const [settings, setAll] = useState<ProjectSettings>(DEFAULT_SETTINGS);
   const [step, setStep] = useState(0);
-  const [stepNames, setStepNames] = useState<Record<string, string>>({});
+  const [stepNames, setStepNames] = useState<Record<string, StepRename>>({});
   const [selected, select] = useState<string | null>(null);
   const sets = usePaintSets();
   const paintSet = sets.current;
@@ -91,10 +92,10 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
 
   const setSettings = useCallback((patch: Partial<ProjectSettings>) => setAll((s) => ({ ...s, ...patch })), []);
   const renameStep = useCallback(
-    (id: string, name: string) =>
+    (id: string, name: string, colour: Oklab) =>
       setStepNames((names) => {
         const next = { ...names };
-        if (name.trim()) next[id] = name.trim();
+        if (name.trim()) next[id] = { name: name.trim(), colour };
         else delete next[id];
         return next;
       }),

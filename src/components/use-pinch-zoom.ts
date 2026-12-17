@@ -19,13 +19,21 @@ export function usePinchZoom() {
   const content = useRef<HTMLDivElement>(null);
   const view = useRef<View>(IDENTITY);
 
-  const apply = useCallback((v: View) => {
+  const settleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /**
+   * Moves the content. SVG lines inside read --zoom to keep their on-screen
+   * width (see SceneSvg); changing it restyles every path, so during a
+   * gesture (`moving`) it waits until the fingers lift.
+   */
+  const apply = useCallback((v: View, moving = false) => {
     view.current = v;
     const el = content.current;
     if (!el) return;
     el.style.transform = `translate(${v.x}px, ${v.y}px) scale(${v.scale})`;
-    // SVG lines inside read this to keep their on-screen width (see SceneSvg).
-    el.style.setProperty("--zoom", String(v.scale));
+    if (settleTimer.current) clearTimeout(settleTimer.current);
+    const settle = () => el.style.setProperty("--zoom", String(view.current.scale));
+    if (moving) settleTimer.current = setTimeout(settle, 150);
+    else settle();
   }, []);
   const reset = useCallback(() => apply(IDENTITY), [apply]);
 
@@ -65,12 +73,12 @@ export function usePinchZoom() {
       const [a, b] = [...pointers.values()];
       if (b && start.b) {
         moved = true;
-        apply(pinch(start.view, start.a, start.b, a, b, w, h));
+        apply(pinch(start.view, start.a, start.b, a, b, w, h), true);
       } else if (!start.b) {
         const dx = a.x - start.a.x;
         const dy = a.y - start.a.y;
         if (Math.hypot(dx, dy) > TAP_SLOP) moved = true;
-        if (view.current.scale > 1) apply(pan(start.view, dx, dy, w, h));
+        if (view.current.scale > 1) apply(pan(start.view, dx, dy, w, h), true);
       }
     };
     const up = (e: PointerEvent) => {
@@ -92,8 +100,8 @@ export function usePinchZoom() {
     const wheel = (e: WheelEvent) => {
       e.preventDefault();
       const { w, h } = size();
-      if (e.ctrlKey || e.metaKey) apply(zoomAt(view.current, Math.exp(-e.deltaY / 200), local(e), w, h));
-      else if (view.current.scale > 1) apply(pan(view.current, -e.deltaX, -e.deltaY, w, h));
+      if (e.ctrlKey || e.metaKey) apply(zoomAt(view.current, Math.exp(-e.deltaY / 200), local(e), w, h), true);
+      else if (view.current.scale > 1) apply(pan(view.current, -e.deltaX, -e.deltaY, w, h), true);
     };
     // Safari's own pinch would zoom the whole page.
     const gesture = (e: Event) => e.preventDefault();

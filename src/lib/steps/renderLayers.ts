@@ -45,7 +45,7 @@ export const DEFAULT_LAYER_STYLE: LayerStyle = {
 
 export type LayerState = "done" | "current" | "future";
 
-/** One SVG <path>. Stroke widths are screen px: use vector-effect="non-scaling-stroke". */
+/** One SVG <path>. Stroke widths are screen px (the app's SceneSvg converts them to user units). */
 export type LayerPath = {
   key: string;
   d: string;

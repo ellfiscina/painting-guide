@@ -22,3 +22,4 @@ export {
   type LayerState,
   type LayerStyle,
 } from "./renderLayers";
+export { applyRenames, stepColour, CARRY_DISTANCE, type StepRename } from "./names";

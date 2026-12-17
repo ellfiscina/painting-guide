@@ -7,7 +7,7 @@ import { clampCrop, isFullCrop, FULL_CROP, type Crop } from "@/lib/pipeline/size
 import { MEDIA, type Medium } from "@/lib/steps";
 import { PaintEditor, PaintStack } from "@/components/paints";
 import { useProjectWithPhoto } from "@/components/project";
-import { ArrowLeft, ArrowRight, Fit, IconLink, Raster, Screen, Sheet, Title, Working } from "@/components/ui";
+import { ArrowLeft, ArrowRight, Fit, IconLink, PipelineError, Raster, Screen, Sheet, Title, Working } from "@/components/ui";
 
 const MEDIUM: Record<Medium, { label: string; dot: string }> = {
   acrylic: { label: "Acrylic", dot: "#C4553A" },
@@ -32,27 +32,30 @@ export default function SetupPage() {
       bar={<><IconLink href="/" label="Back"><ArrowLeft /></IconLink><Title>Set up</Title></>}
       className="gap-10 portrait:flex-col portrait:gap-6"
     >
-      <section className="relative flex min-h-0 min-w-0 flex-1 rounded-[28px] bg-surface p-[30px]">
-        {view === "photo" || !result ? (
-          <PhotoCrop url={photoUrl} crop={settings.crop} editable={view === "photo"}
-            onCrop={(crop) => setSettings({ crop })} />
-        ) : (
-          <Fit aspect={result.width / result.height}>
-            <Raster width={result.width} height={result.height} buffer={result.blocks}
-              className={`rounded-2xl transition-opacity ${working ? "opacity-80" : ""}`} />
-            <Working show={working} />
-          </Fit>
-        )}
-        {view === "blocks" && !result && <Working show />}
-        <div className="absolute bottom-[54px] left-1/2 flex -translate-x-1/2 rounded-full bg-ink/80 p-[5px] backdrop-blur" role="radiogroup" aria-label="Preview">
+      <section className="relative flex min-h-0 min-w-0 flex-1 flex-col items-center gap-5 rounded-[28px] bg-surface p-[30px] pb-6">
+        <div className="relative min-h-0 w-full flex-1">
+          {view === "photo" || !result ? (
+            <PhotoCrop url={photoUrl} crop={settings.crop} editable={view === "photo"}
+              onCrop={(crop) => setSettings({ crop })} />
+          ) : (
+            <Fit aspect={result.width / result.height}>
+              <Raster width={result.width} height={result.height} buffer={result.blocks}
+                className={`rounded-2xl transition-opacity ${working ? "opacity-80" : ""}`} />
+              <Working show={working && !pipeline.error} />
+            </Fit>
+          )}
+          {view === "blocks" && !result && !pipeline.error && <Working show />}
+        </div>
+        <div className="flex shrink-0 rounded-full bg-ink/85 p-[5px]" role="radiogroup" aria-label="Preview">
           {(["photo", "blocks"] as const).map((v) => (
             <button key={v} type="button" role="radio" aria-checked={view === v} onClick={() => setView(v)}
-              className={`min-h-[38px] min-w-20 rounded-full px-[18px] text-[15px] font-medium transition-colors ${
+              className={`min-h-12 min-w-24 rounded-full px-5 text-[15px] font-medium transition-colors ${
                 view === v ? "bg-surface text-ink" : "text-surface"}`}>
               {v === "photo" ? "Photo" : "Blocks"}
             </button>
           ))}
         </div>
+        <PipelineError busy={pipeline.busy} error={pipeline.error} />
       </section>
 
       <aside className="flex w-[354px] shrink-0 flex-col gap-8 overflow-y-auto pt-2 portrait:w-full portrait:flex-none">

@@ -3,7 +3,7 @@ import { converter, formatHex } from "culori";
 import type { Region } from "@/lib/pipeline/types";
 import type { Swatch } from "@/lib/paint/palette";
 import { STARTER_SET, watercolourSet } from "@/lib/paint/paints";
-import { buildSteps, colourName, highlightLayers, renderLayers, swatchNames, type Medium } from ".";
+import { applyRenames, buildSteps, colourName, highlightLayers, renderLayers, stepColour, swatchNames, type Medium } from ".";
 
 const toOklab = converter("oklab");
 
@@ -256,5 +256,31 @@ describe("swatchNames", () => {
     expect(names.get("2")).toBe(colourName("#8FA6C8"));
     expect(names.get("0")).not.toBe(names.get("1"));
     expect(new Set(names.values()).size).toBe(3);
+  });
+});
+
+describe("applyRenames", () => {
+  const steps = buildSteps(regions([30, 10, 8, 40, 9, 3]), palette, "acrylic");
+  const paint = steps.find((s) => s.kind === "paint")!;
+  const renames = { [paint.id]: { name: "Sky", colour: stepColour(paint, palette)! } };
+
+  it("keeps a name on its step", () => {
+    expect(applyRenames(steps, palette, renames).get(paint.id)).toBe("Sky");
+  });
+
+  it("moves a name to the step with the nearest colour after a rebuild", () => {
+    // Same colours, new cluster numbering: every step id changes.
+    const shifted = palette.map((s, i) => ({ ...s, id: String(i + 10), clusters: [i + 10] }));
+    const regs = regions([30, 10, 8, 40, 9, 3]).map((r) => ({ ...r, cluster: r.cluster + 10 }));
+    const rebuilt = buildSteps(regs, shifted, "acrylic");
+    const names = applyRenames(rebuilt, shifted, renames);
+    const named = rebuilt.find((s) => names.get(s.id) === "Sky")!;
+    expect(named).toBeDefined();
+    expect(stepColour(named, shifted)).toEqual(stepColour(paint, palette));
+  });
+
+  it("drops a name when no step is close in colour", () => {
+    const far = { x: { name: "Moon", colour: { l: 0.5, a: 0.3, b: -0.3 } } };
+    expect(applyRenames(steps, palette, far).size).toBe(0);
   });
 });

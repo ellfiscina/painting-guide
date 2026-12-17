@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useProjectWithPhoto } from "@/components/project";
 import { useSavePalette } from "@/components/save-palette";
-import { ArrowDown, ArrowLeft, Fit, IconLink, Logo, Raster, Screen, Working } from "@/components/ui";
+import { ArrowDown, ArrowLeft, Fit, IconLink, Logo, PipelineError, Raster, Screen, Working } from "@/components/ui";
 
 export default function SavePage() {
   const project = useProjectWithPhoto();
@@ -23,7 +23,8 @@ export default function SavePage() {
           <Fit aspect={result.width / result.height}>
             <Raster width={result.width} height={result.height} buffer={result.blocks} className="rounded-2xl" />
           </Fit>
-        ) : <Working show />}
+        ) : <Working show={!project.pipeline.error} />}
+        <PipelineError busy={project.pipeline.busy} error={project.pipeline.error} />
       </section>
 
       <div className="flex min-w-0 flex-1 flex-col justify-center gap-5 portrait:flex-none">

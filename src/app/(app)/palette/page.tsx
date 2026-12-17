@@ -7,7 +7,7 @@ import { highlightLayers, isOpaque, swatchNames } from "@/lib/steps";
 import { RecipeEquation } from "@/components/paints";
 import { useProjectWithPhoto } from "@/components/project";
 import { useSavePalette } from "@/components/save-palette";
-import { ArrowLeft, ArrowRight, Button, Fit, IconLink, SceneSvg, Screen, Title, Working } from "@/components/ui";
+import { ArrowLeft, ArrowRight, Button, Fit, IconLink, PipelineError, SceneSvg, Screen, Title, Working } from "@/components/ui";
 
 export default function PalettePage() {
   const project = useProjectWithPhoto();
@@ -21,8 +21,8 @@ export default function PalettePage() {
   const short = useMemo(() => shortPaintNames(set?.paints ?? []), [set]);
 
   const palette = result?.palette ?? [];
-  const biggest = palette.reduce<(typeof palette)[number] | null>((b, s) => (!b || s.count > b.count ? s : b), null)?.id ?? null;
-  const selectedId = project?.selected && palette.some((s) => s.id === project.selected) ? project.selected : biggest;
+  // Nothing picked: every colour at full strength. Tap a colour to pick it out, tap again to clear.
+  const selectedId = project?.selected && palette.some((s) => s.id === project.selected) ? project.selected : null;
   const swatch = palette.find((s) => s.id === selectedId);
 
   const scene = useMemo(
@@ -52,11 +52,12 @@ export default function PalettePage() {
             <SceneSvg scene={scene} className="cursor-pointer rounded-2xl"
               onPick={(key) => {
                 const id = regionSwatch.get(key.split(":")[0]);
-                if (id) project.select(id);
+                if (id) project.select(id === selectedId ? null : id);
               }} />
-            <Working show={working} />
+            <Working show={working && !project.pipeline.error} />
           </Fit>
-        ) : <Working show />}
+        ) : <Working show={!project.pipeline.error} />}
+        <PipelineError busy={project.pipeline.busy} error={project.pipeline.error} />
       </section>
 
       <aside className="flex w-[434px] shrink-0 flex-col gap-7 portrait:w-full portrait:flex-none">
@@ -65,7 +66,7 @@ export default function PalettePage() {
             const on = s.id === selectedId;
             return (
               <li key={s.id}>
-                <button type="button" onClick={() => project.select(s.id)} aria-pressed={on}
+                <button type="button" onClick={() => project.select(on ? null : s.id)} aria-pressed={on}
                   className="flex w-full flex-col items-center gap-2.5">
                   <span className={`relative rounded-full border border-ink/10 transition-shadow ${on ? "ring-4 ring-accent" : ""}`}
                     style={{ width: size, height: size, background: s.hex }}>
@@ -79,6 +80,13 @@ export default function PalettePage() {
             );
           })}
         </ul>
+
+        {!swatch && palette.length > 0 && (
+          <div className="flex shrink-0 items-center gap-4 rounded-[28px] bg-surface p-7 text-[17px] text-muted">
+            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full border-2 border-dashed border-line text-xl" aria-hidden>☝</span>
+            Tap a colour to see its mix
+          </div>
+        )}
 
         {swatch && (
           <div className="flex shrink-0 flex-col gap-5 rounded-[28px] bg-surface p-7">
