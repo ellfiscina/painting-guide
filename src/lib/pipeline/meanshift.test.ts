@@ -36,4 +36,10 @@ describe("meanShift", () => {
     expect(a.labels).toEqual(b.labels);
     expect(a.clusters.reduce((s, c) => s + c.count, 0)).toBe(120 * 80);
   });
+
+  it("still separates colours at a tiny bandwidth (coarser grid)", () => {
+    const img = makeImage(30, 10, (x) => (x < 10 ? [200, 40, 40] : x < 20 ? [40, 160, 60] : [240, 240, 220]));
+    const q = meanShift(img, { bandwidth: 0.005, minShare: 0 });
+    expect(q.clusters).toHaveLength(3);
+  });
 });

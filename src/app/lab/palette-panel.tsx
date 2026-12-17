@@ -6,6 +6,7 @@ import {
   STARTER_SET,
   addPaint,
   createCustomSet,
+  parsePaintSet,
   removePaint,
   renamePaint,
   setPaintColour,
@@ -33,8 +34,9 @@ export function usePaintSets(): PaintSets {
   useEffect(() => {
     try {
       const saved = localStorage.getItem(CUSTOM_KEY);
+      const parsed = saved ? parsePaintSet(JSON.parse(saved)) : null;
       // eslint-disable-next-line react-hooks/set-state-in-effect -- read once after hydration
-      if (saved) setCustom(JSON.parse(saved));
+      if (parsed) setCustom({ ...parsed, id: "custom" });
     } catch {
       // Private mode or bad data: keep the default.
     }

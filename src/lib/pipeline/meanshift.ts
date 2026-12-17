@@ -25,6 +25,11 @@ export const DEFAULT_MEANSHIFT_OPTIONS: MeanShiftOptions = {
 
 const MAX_ITERATIONS = 40;
 const BINS_PER_BANDWIDTH = 4;
+/**
+ * The dense histogram grid grows with 1/bandwidth³ (106 MB at 0.02 with 4
+ * bins per bandwidth). Past this many cells, bins get coarser instead.
+ */
+export const MAX_GRID_CELLS = 2_000_000;
 
 /**
  * Finds the palette as the peaks of the colour distribution (mean-shift with
@@ -33,7 +38,8 @@ const BINS_PER_BANDWIDTH = 4;
  * stands apart (a sun, a red berry) forms its own peak instead of being
  * absorbed by a large area.
  *
- * Runs in colour space only, on a 3D histogram (bins of bandwidth / 4), so
+ * Runs in colour space only, on a 3D histogram (bins of bandwidth / 4,
+ * coarser at small bandwidths so the grid stays under MAX_GRID_CELLS), so
  * the cost depends on the number of distinct colours, not pixels. Fully
  * deterministic: no random numbers.
  */
@@ -52,9 +58,18 @@ export function meanShift(
   }
 
   // Histogram on a dense grid. L in 0..1, scaled a and b within +-0.4 * cw.
-  const s = h / BINS_PER_BANDWIDTH;
-  const off = Math.ceil((0.45 * cw) / s);
-  const nl = Math.ceil(1.01 / s) + 1, na = 2 * off + 1, nb = 2 * off + 1;
+  let bins = BINS_PER_BANDWIDTH;
+  const dims = (bins: number) => {
+    const s = h / bins;
+    const off = Math.ceil((0.45 * cw) / s);
+    return { s, off, nl: Math.ceil(1.01 / s) + 1, na: 2 * off + 1, nb: 2 * off + 1 };
+  };
+  while (bins > 1) {
+    const d = dims(bins);
+    if (d.nl * d.na * d.nb <= MAX_GRID_CELLS) break;
+    bins--;
+  }
+  const { s, off, nl, na, nb } = dims(bins);
   const cell = (l: number, a: number, b: number) => {
     const li = Math.min(nl - 1, Math.max(0, Math.floor(l / s)));
     const ai = Math.min(na - 1, Math.max(0, Math.floor(a / s) + off));
@@ -90,7 +105,7 @@ export function meanShift(
 
   // Shift each bin to its peak. Bins are visited largest first; a walk that
   // enters a cell whose bin already found its peak takes that peak.
-  const r = BINS_PER_BANDWIDTH;
+  const r = bins;
   const h2 = h * h;
   const peakOf = new Int32Array(m).fill(-1);
   const peaks: { l: number; a: number; b: number }[] = [];

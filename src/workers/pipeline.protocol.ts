@@ -28,7 +28,7 @@ export type PipelineSettings = {
   paintSet: PaintSet;
 };
 
-export const STAGES = ["load", "smooth", "quantize", "clean", "values", "sketch", "palette", "render"] as const;
+export const STAGES = ["load", "smooth", "quantize", "clean", "swatch", "values", "sketch", "palette", "render"] as const;
 export type Stage = (typeof STAGES)[number];
 
 /** Time per stage in ms; null when the stage's result was reused from cache. */
