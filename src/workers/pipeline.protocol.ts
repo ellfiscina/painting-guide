@@ -1,6 +1,7 @@
 // Messages between the pages and pipeline.worker.ts.
 import type { Cluster } from "@/lib/pipeline/types";
-import type { Crop } from "@/lib/pipeline/size";
+import { isFullCrop, type Crop } from "@/lib/pipeline/size";
+import type { SourcePixels } from "@/lib/projects/types";
 import type { ClusterValue } from "@/lib/pipeline/values";
 import type { PaintSet, Swatch } from "@/lib/paint";
 import type { LayerRegion, Medium, Step } from "@/lib/steps";
@@ -34,6 +35,13 @@ export type PipelineSettings = {
   crop?: Crop;
 };
 
+/**
+ * Version of what the pipeline and steps engine make from the same pixels and
+ * settings. Bump it whenever a change gives different regions, palette or
+ * steps, so saved paintings know their steps may have been rebuilt.
+ */
+export const ENGINE_VERSION = 1;
+
 /** Pipeline settings the user does not choose in the app (the lab can change them). */
 export const DEFAULT_PIPELINE_SETTINGS: Omit<PipelineSettings, "paintSet" | "medium" | "k" | "crop"> = {
   smoother: "kuwahara",
@@ -60,6 +68,11 @@ export type PipelineRequest = {
   imageKey: string;
   /** Needed only when the worker does not hold this imageKey yet. */
   file?: Blob;
+  /**
+   * Pixels this photo was processed from before (a saved project). Sent with
+   * the file; used in place of decoding the file while the crop matches.
+   */
+  pixels?: SourcePixels;
   settings: PipelineSettings;
 };
 
@@ -100,3 +113,10 @@ export type PipelineError = {
 };
 
 export type PipelineResponse = PipelineResult | PipelineError;
+
+/** Identifies a photo and its crop: the key of the 600 px pipeline input. */
+export function imageCacheKey(imageKey: string, crop: Crop | undefined): string {
+  return isFullCrop(crop)
+    ? imageKey
+    : `${imageKey}|crop${[crop!.x, crop!.y, crop!.w, crop!.h].map((v) => v.toFixed(4)).join(",")}`;
+}

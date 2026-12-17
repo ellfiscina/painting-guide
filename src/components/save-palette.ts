@@ -5,6 +5,7 @@ import { recipeText, shortPaintNames, watercolourSet, type Paint, type PaintSet,
 import { isOpaque, swatchNames, type Medium } from "@/lib/steps";
 import type { PipelineResult } from "@/workers/pipeline.protocol";
 import { useProject } from "./project";
+import { shareOrDownload } from "./share-file";
 
 const INK = "#2A2420";
 const MUTED = "#7A6F66";
@@ -193,21 +194,7 @@ export function useSavePalette() {
   const ready = file !== null && file.for === result;
   const save = async () => {
     if (!ready) return;
-    const f = file.file;
-    if (navigator.canShare?.({ files: [f] })) {
-      try {
-        await navigator.share({ files: [f], title: "My palette" });
-        return;
-      } catch (err) {
-        if (err instanceof DOMException && err.name === "AbortError") return;
-      }
-    }
-    const url = URL.createObjectURL(f);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = f.name;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    await shareOrDownload(file.file, "My palette");
   };
   return { ready, save };
 }

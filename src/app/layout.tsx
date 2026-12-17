@@ -1,4 +1,5 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
+import { RegisterServiceWorker } from "@/components/register-sw";
 import { DM_Sans, Fraunces } from "next/font/google";
 import "./globals.css";
 
@@ -16,7 +17,12 @@ const dmSans = DM_Sans({
 export const metadata: Metadata = {
   title: "Paint Guide",
   description: "Paint from a reference photo, one colour layer at a time.",
+  // Added to the iPad home screen, it opens full screen like an app.
+  appleWebApp: { capable: true, title: "Paint Guide", statusBarStyle: "default" },
+  icons: { apple: "/icons/apple-touch-icon.png" },
 };
+
+export const viewport: Viewport = { themeColor: "#F5F0E8" };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
@@ -24,7 +30,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       lang="en"
       className={`${fraunces.variable} ${dmSans.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col">{children}</body>
+      <body className="min-h-full flex flex-col">
+        {children}
+        <RegisterServiceWorker />
+      </body>
     </html>
   );
 }

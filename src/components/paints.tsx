@@ -7,6 +7,7 @@ import {
   STARTER_SET,
   addPaint,
   createCustomSet,
+  paintSetKey,
   parsePaintSet,
   removePaint,
   renamePaint,
@@ -25,12 +26,22 @@ export type PaintSets = {
   choose: (id: string) => void;
   custom: PaintSet;
   editCustom: (update: (set: PaintSet) => PaintSet) => void;
+  /** The paints a saved project was made with, when they match no set here any more. */
+  saved: PaintSet | null;
+  /** Picks the set a saved project used; keeps a copy when none matches. */
+  restore: (set: PaintSet) => void;
+  /** Drops a saved project's set (a new photo starts with the starter set). */
+  forget: () => void;
 };
+
+/** Id of a saved project's own copy of its paints. */
+export const SAVED_SET_ID = "saved";
 
 /** Built-in sets plus one custom set, kept in localStorage. */
 export function usePaintSets(): PaintSets {
   const [currentId, choose] = useState(STARTER_SET.id);
   const [custom, setCustom] = useState<PaintSet>(() => createCustomSet(STARTER_SET));
+  const [saved, setSaved] = useState<PaintSet | null>(null);
 
   useEffect(() => {
     try {
@@ -54,11 +65,27 @@ export function usePaintSets(): PaintSets {
       return next;
     });
 
+  const restore = (set: PaintSet) => {
+    const key = paintSetKey(set);
+    const same = [...BUILT_IN_SETS, custom].find((s) => s.id === set.id && paintSetKey(s) === key);
+    setSaved(same ? null : { ...set, id: SAVED_SET_ID, name: "This painting's paints" });
+    choose(same ? same.id : SAVED_SET_ID);
+  };
+  const forget = () => {
+    setSaved(null);
+    choose((id) => (id === SAVED_SET_ID ? STARTER_SET.id : id));
+  };
+
   const current = useMemo(
-    () => (currentId === custom.id ? custom : BUILT_IN_SETS.find((s) => s.id === currentId)!),
-    [currentId, custom],
+    () =>
+      currentId === SAVED_SET_ID && saved
+        ? saved
+        : currentId === custom.id
+          ? custom
+          : BUILT_IN_SETS.find((s) => s.id === currentId) ?? STARTER_SET,
+    [currentId, custom, saved],
   );
-  return { current, currentId, choose, custom, editCustom };
+  return { current, currentId, choose, custom, editCustom, saved, restore, forget };
 }
 
 /** One dot per part, in the paint's colour; a touch is a small dot. */

@@ -7,9 +7,14 @@ import type {
   PipelineResult,
   PipelineSettings,
 } from "@/workers/pipeline.protocol";
+import type { SourcePixels } from "@/lib/projects/types";
 
-/** A photo picked by the user; `key` identifies it to the worker. */
-export type Photo = { key: string; file: Blob; name: string };
+/**
+ * A photo picked by the user; `key` identifies it to the worker. A saved
+ * project also brings the pixels it was processed from, so it comes back
+ * exactly as it was.
+ */
+export type Photo = { key: string; file: Blob; name: string; pixels?: SourcePixels };
 
 /** A run longer than this is treated as a dead worker. */
 const WORKER_TIMEOUT_MS = 20_000;
@@ -49,7 +54,7 @@ export function usePipeline(photo: Photo | null, settings: PipelineSettings, deb
     inFlight.current = req;
     setBusy(true);
     // Send the file only when the worker does not hold this photo yet.
-    worker.postMessage(workerHas.current === req.imageKey ? { ...req, file: undefined } : req);
+    worker.postMessage(workerHas.current === req.imageKey ? { ...req, file: undefined, pixels: undefined } : req);
     workerHas.current = req.imageKey;
     // Safari may kill a worker that runs out of memory without any error
     // event; without this the page would say "Working…" forever.
@@ -117,7 +122,7 @@ export function usePipeline(photo: Photo | null, settings: PipelineSettings, deb
   useEffect(() => {
     if (!photo) return;
     const t = setTimeout(() => {
-      send({ type: "run", requestId: nextId.current++, imageKey: photo.key, file: photo.file, settings });
+      send({ type: "run", requestId: nextId.current++, imageKey: photo.key, file: photo.file, pixels: photo.pixels, settings });
     }, debounceMs);
     return () => clearTimeout(t);
   }, [photo, settings, send, debounceMs]);

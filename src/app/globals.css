@@ -105,3 +105,15 @@ h3 {
   -webkit-user-select: none;
   user-select: none;
 }
+
+/* Printing /palette: plain paper, colours as on screen. */
+@media print {
+  @page {
+    margin: 14mm;
+  }
+  body {
+    background: white;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}

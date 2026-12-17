@@ -3,7 +3,7 @@ import { converter, formatHex } from "culori";
 import type { Region } from "@/lib/pipeline/types";
 import type { Swatch } from "@/lib/paint/palette";
 import { STARTER_SET, watercolourSet } from "@/lib/paint/paints";
-import { applyRenames, buildSteps, colourName, highlightLayers, renderLayers, stepColour, swatchNames, type Medium } from ".";
+import { applyRenames, relocateStep, stepMark, buildSteps, colourName, highlightLayers, renderLayers, stepColour, swatchNames, type Medium } from ".";
 
 const toOklab = converter("oklab");
 
@@ -282,5 +282,31 @@ describe("applyRenames", () => {
   it("drops a name when no step is close in colour", () => {
     const far = { x: { name: "Moon", colour: { l: 0.5, a: 0.3, b: -0.3 } } };
     expect(applyRenames(steps, palette, far).size).toBe(0);
+  });
+});
+
+describe("relocateStep", () => {
+  const steps = buildSteps(regions([30, 10, 8, 40, 9, 3]), palette, "acrylic");
+  const at = steps.findIndex((s, i) => i >= 2 && s.kind === "paint");
+  const mark = stepMark(steps, palette, at)!;
+
+  it("keeps the index when the steps are unchanged", () => {
+    expect(relocateStep(steps, palette, mark)).toBe(at);
+  });
+
+  it("follows the colour when the steps are rebuilt in another order", () => {
+    // A newer version puts the sketch's neighbour last: same colours, new order.
+    const moved = [steps[0], ...steps.slice(2), steps[1]].map((s, i) => ({ ...s, index: i }));
+    const found = relocateStep(moved, palette, mark);
+    expect(stepColour(moved[found], palette)).toEqual(mark.colour);
+  });
+
+  it("stays within the list when nothing matches", () => {
+    const far = { ...mark, index: 99, colour: { l: 0.5, a: 0.3, b: -0.3 } };
+    expect(relocateStep(steps, palette, far)).toBe(steps.length - 1);
+  });
+
+  it("returns to the sketch by kind", () => {
+    expect(relocateStep(steps, palette, stepMark(steps, palette, 0)!)).toBe(0);
   });
 });

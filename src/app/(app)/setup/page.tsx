@@ -105,7 +105,7 @@ export default function SetupPage() {
       {paintsOpen && (
         <Sheet title="Your paints" onClose={() => setPaintsOpen(false)}>
           <div className="flex flex-col gap-3" role="radiogroup" aria-label="Paint set">
-            {[...BUILT_IN_SETS, sets.custom].map((s) => {
+            {[...BUILT_IN_SETS, sets.custom, ...(sets.saved ? [sets.saved] : [])].map((s) => {
               const on = sets.currentId === s.id;
               return (
                 <button key={s.id} type="button" role="radio" aria-checked={on} onClick={() => sets.choose(s.id)}
