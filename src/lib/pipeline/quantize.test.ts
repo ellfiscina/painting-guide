@@ -48,4 +48,30 @@ describe("quantize", () => {
     expect(q.clusters[0].count + q.clusters[1].count).toBe(25_000);
     expect(q.labels[0]).not.toBe(q.labels[249 + 99 * 250]);
   });
+
+  it("drops near-duplicate colours instead of splitting one area many ways", () => {
+    // Noisy dark area only: plain k-means returns 8 barely different darks.
+    const rng = createRng(3);
+    const img = makeImage(120, 80, () => {
+      const v = 20 + rng() * 25;
+      return [v, v + 2, v];
+    });
+    const plain = quantize(img, 8, 1, { minSeparation: 0 });
+    const spread = quantize(img, 8, 1);
+    expect(plain.clusters).toHaveLength(8);
+    expect(spread.clusters.length).toBeLessThan(4);
+  });
+
+  it("gives a colour to a small saturated patch inside a large varied area", () => {
+    // 98% noisy dark browns, a 2% rust-orange patch (autumn leaves).
+    const rng = createRng(9);
+    const img = makeImage(200, 100, (x, y) =>
+      x < 20 && y < 20 ? [150, 70, 35] : [30 + rng() * 60, 28 + rng() * 50, 22 + rng() * 40],
+    );
+    const q = quantize(img, 6, 1);
+    const patch = q.clusters[q.labels[10 * 200 + 10]];
+    // The patch's colour is its own, not a brown shared with the background.
+    expect(patch.count).toBeLessThan(800);
+    expect(patch.oklab.a).toBeGreaterThan(0.06);
+  });
 });

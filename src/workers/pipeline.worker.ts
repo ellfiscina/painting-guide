@@ -11,11 +11,12 @@ import {
   recount,
   renderClusters,
   renderValues,
-  traceOutlines,
+  sketchRegions,
+  traceBorders,
   valueBands,
   type CleanResult,
   type ClusterValue,
-  type Outline,
+  type Borders,
   type QuantizeResult,
   type RgbaImage,
 } from "@/lib/pipeline";
@@ -34,7 +35,7 @@ let smoothed: Cached<RgbaImage> = null;
 let quantized: Cached<QuantizeResult> = null;
 let cleaned: Cached<CleanResult> = null;
 let values: Cached<ClusterValue[]> = null;
-let outlines: Cached<Outline[]> = null;
+let sketch: Cached<{ borders: Borders; shapes: number }> = null;
 
 async function stage<T>(
   cache: Cached<T>,
@@ -79,13 +80,17 @@ async function handle(req: PipelineRequest): Promise<PipelineResponse> {
   const clusters = recount(quantized.value.clusters, cleaned.value.labels);
   values = await stage(values, kClean, () => valueBands(clusters), (ms) => (timings.values = ms));
 
-  const kOut = `${kClean}|t${s.tolerance}`;
+  const kSketch = `${kClean}|t${s.tolerance}|a${s.sketchAreaPercent}`;
   const c = cleaned.value;
-  outlines = await stage(
-    outlines,
-    kOut,
-    () => traceOutlines(c.regionMap, c.width, c.height, c.regions, { tolerance: s.tolerance }),
-    (ms) => (timings.outlines = ms),
+  sketch = await stage(
+    sketch,
+    kSketch,
+    () => {
+      const shapes = sketchRegions(c, quantized!.value.clusters, { minAreaPercent: s.sketchAreaPercent });
+      const borders = traceBorders(shapes.regionMap, c.width, c.height, { tolerance: s.tolerance });
+      return { borders, shapes: shapes.regions.length };
+    },
+    (ms) => (timings.sketch = ms),
   );
 
   const tr = performance.now();
@@ -105,11 +110,8 @@ async function handle(req: PipelineRequest): Promise<PipelineResponse> {
     smoothed: smoothed.value.data.slice().buffer,
     blocks: blocks.data.buffer as ArrayBuffer,
     values: valueMap.data.buffer as ArrayBuffer,
-    outlines: outlines.value.map((o) => ({
-      regionId: o.regionId,
-      cluster: c.regions[o.regionId].cluster,
-      d: o.d,
-    })),
+    sketch: sketch.value.borders.d,
+    sketchShapes: sketch.value.shapes,
     clusters: info,
     regionCount: c.regions.length,
     timings,

@@ -10,8 +10,21 @@ export { createRng } from "./rng";
 export { rgbToOklab, oklabToRgb, oklabDist2 } from "./colour";
 export { loadImage, type LoadDeps } from "./load";
 export { kuwahara } from "./kuwahara";
-export { quantize, MAX_SAMPLE, type QuantizeResult } from "./quantize";
-export { cleanRegions, majorityFilter, connectedComponents, type CleanResult } from "./regions";
+export {
+  quantize,
+  MAX_SAMPLE,
+  DEFAULT_QUANTIZE_OPTIONS,
+  type QuantizeOptions,
+  type QuantizeResult,
+} from "./quantize";
+export {
+  cleanRegions,
+  majorityFilter,
+  connectedComponents,
+  DEFAULT_CLEAN_OPTIONS,
+  type CleanOptions,
+  type CleanResult,
+} from "./regions";
 export {
   valueBands,
   DEFAULT_VALUE_OPTIONS,
@@ -31,3 +44,10 @@ export {
   type Point,
 } from "./outlines";
 export { renderClusters, renderValues, recount, VALUE_GREYS } from "./render";
+export {
+  sketchRegions,
+  groupClusters,
+  DEFAULT_SKETCH_OPTIONS,
+  type SketchOptions,
+} from "./sketch";
+export { traceBorders, smoothOpen, type Borders } from "./borders";

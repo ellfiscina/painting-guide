@@ -9,7 +9,7 @@ import type {
 } from "@/workers/pipeline.protocol";
 import { STAGES } from "@/workers/pipeline.protocol";
 
-const DEFAULTS: PipelineSettings = { k: 8, radius: 4, minAreaPercent: 0.25, tolerance: 1.5, seed: 1 };
+const DEFAULTS: PipelineSettings = { k: 8, radius: 4, minAreaPercent: 0.25, tolerance: 1.5, sketchAreaPercent: 1, seed: 1 };
 const DEBOUNCE_MS = 120;
 
 type Photo = { key: string; file: Blob; name: string };
@@ -126,7 +126,7 @@ export function LabClient() {
         <DropZone onFile={openFile} current={photo?.name} />
         <Gallery names={gallery} current={photo?.key} onPick={openTest} />
         <section className="flex flex-col gap-1">
-          <Slider label="Colours (k)" value={settings.k} min={4} max={16} step={1}
+          <Slider label="Max colours" value={settings.k} min={4} max={16} step={1}
             onChange={(k) => set({ k })} />
           <Slider label="Smoothing radius" value={settings.radius} min={2} max={8} step={1}
             onChange={(radius) => set({ radius })} />
@@ -134,6 +134,8 @@ export function LabClient() {
             format={(v) => `${v.toFixed(2)} %`} onChange={(minAreaPercent) => set({ minAreaPercent })} />
           <Slider label="Outline tolerance" value={settings.tolerance} min={0.25} max={5} step={0.25}
             format={(v) => `${v.toFixed(2)} px`} onChange={(tolerance) => set({ tolerance })} />
+          <Slider label="Sketch shape size" value={settings.sketchAreaPercent} min={0.25} max={4} step={0.25}
+            format={(v) => `${v.toFixed(2)} %`} onChange={(sketchAreaPercent) => set({ sketchAreaPercent })} />
         </section>
         <Stats result={result} busy={busy} />
         {error && <p className="rounded-lg bg-accent-soft p-3 text-sm text-accent">{error}</p>}
@@ -145,7 +147,7 @@ export function LabClient() {
             <Panel title="Original"><Raster r={result} buffer={result.original} /></Panel>
             <Panel title="Smoothed"><Raster r={result} buffer={result.smoothed} /></Panel>
             <Panel title="Colour blocks"><Raster r={result} buffer={result.blocks} /></Panel>
-            <Panel title="Outlines"><Outlines r={result} /></Panel>
+            <Panel title="Sketch"><Sketch r={result} /></Panel>
             <Panel title="Values"><Raster r={result} buffer={result.values} /></Panel>
             <Panel title="Colours"><Swatches r={result} /></Panel>
           </>
@@ -252,7 +254,7 @@ function Stats({ result, busy }: { result: PipelineResult | null; busy: boolean 
   return (
     <section className={`rounded-xl bg-surface p-3 text-sm transition-opacity ${busy ? "opacity-60" : ""}`}>
       <div className="mb-2 flex justify-between font-semibold">
-        <span>{result.regionCount} regions</span>
+        <span>{result.regionCount} regions · {result.sketchShapes} sketch shapes</span>
         <span className="tabular-nums">{result.totalMs} ms</span>
       </div>
       <table className="w-full tabular-nums">
@@ -299,13 +301,11 @@ function Raster({ r, buffer }: { r: PipelineResult; buffer: ArrayBuffer }) {
   return <canvas ref={ref} className="h-auto w-full rounded-lg" style={{ aspectRatio: `${r.width} / ${r.height}` }} />;
 }
 
-function Outlines({ r }: { r: PipelineResult }) {
+function Sketch({ r }: { r: PipelineResult }) {
   return (
     <svg viewBox={`0 0 ${r.width} ${r.height}`} className="h-auto w-full rounded-lg bg-white">
-      {r.outlines.map((o) => (
-        <path key={o.regionId} d={o.d} fill="none" stroke="#2A2420" strokeWidth={1}
-          vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
-      ))}
+      <path d={r.sketch} fill="none" stroke="#2A2420" strokeWidth={1}
+        vectorEffect="non-scaling-stroke" strokeLinejoin="round" strokeLinecap="round" />
     </svg>
   );
 }

@@ -3,7 +3,7 @@ import type { Cluster } from "@/lib/pipeline/types";
 import type { ClusterValue } from "@/lib/pipeline/values";
 
 export type PipelineSettings = {
-  /** Number of colours, 4-16. */
+  /** Maximum number of colours, 4-16 (near-duplicates are dropped). */
   k: number;
   /** Kuwahara radius, 2-8. */
   radius: number;
@@ -11,10 +11,12 @@ export type PipelineSettings = {
   minAreaPercent: number;
   /** Outline simplification tolerance in px. */
   tolerance: number;
+  /** Sketch shapes below this percentage of the image are merged. */
+  sketchAreaPercent: number;
   seed: number;
 };
 
-export const STAGES = ["load", "smooth", "quantize", "clean", "values", "outlines", "render"] as const;
+export const STAGES = ["load", "smooth", "quantize", "clean", "values", "sketch", "render"] as const;
 export type Stage = (typeof STAGES)[number];
 
 /** Time per stage in ms; null when the stage's result was reused from cache. */
@@ -43,7 +45,9 @@ export type PipelineResult = {
   smoothed: ArrayBuffer;
   blocks: ArrayBuffer;
   values: ArrayBuffer;
-  outlines: { regionId: number; cluster: number; d: string }[];
+  /** Sketch lines as one SVG path (stroke only). */
+  sketch: string;
+  sketchShapes: number;
   clusters: ClusterInfo[];
   regionCount: number;
   timings: StageTimings;

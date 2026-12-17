@@ -64,10 +64,25 @@ describe("cleanRegions", () => {
       ),
     );
     // 16 px = 2% of 800 px; threshold 3% removes it.
-    const { regions, labels } = cleanRegions(speck, clusters, 3);
+    const { regions, labels } = cleanRegions(speck, clusters, 3, { keepDistinct: Infinity });
     expect(regions).toHaveLength(2);
     // Dark red is closer to light red than to blue.
     expect(labels[9 * 40 + 21]).toBe(1);
+  });
+
+  it("keeps a small region that stands out from all its neighbours", () => {
+    // 4x4 dark red speck fully inside blue.
+    const speck = labelsFrom(
+      Array.from({ length: 20 }, (_, y) =>
+        Array.from({ length: 40 }, (_, x) => (x >= 20 && x < 24 && y >= 8 && y < 12 ? "0" : "2")).join(""),
+      ),
+    );
+    // 16 px = 2%; threshold 3%, keepable from 3% * 0.5 = 1.5%.
+    const kept = cleanRegions(speck, clusters, 3, { keepDistinct: 0.05, keepMinShare: 0.5 });
+    expect(kept.regions).toHaveLength(2);
+    // Too small to keep: under keepMinShare of the threshold.
+    const gone = cleanRegions(speck, clusters, 3, { keepDistinct: 0.05, keepMinShare: 0.9 });
+    expect(gone.regions).toHaveLength(1);
   });
 
   it("leaves no region under the minimum size", () => {

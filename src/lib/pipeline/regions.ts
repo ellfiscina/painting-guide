@@ -73,13 +73,28 @@ export function connectedComponents(map: LabelMap): { ids: Int32Array; count: nu
   return { ids, count };
 }
 
+export type CleanOptions = {
+  /**
+   * A small region whose colour differs from every neighbour by more than
+   * this (OKLab distance) is kept instead of merged: a sun, a lamp, a red
+   * berry. Infinity turns this off.
+   */
+  keepDistinct: number;
+  /** Kept regions still need at least this share of minAreaPercent. */
+  keepMinShare: number;
+};
+
+export const DEFAULT_CLEAN_OPTIONS: CleanOptions = { keepDistinct: 0.15, keepMinShare: 0.15 };
+
 /**
  * Turns a noisy label map into paintable regions:
  * 1. 3x3 majority filter, twice.
  * 2. 4-connected component labelling.
  * 3. Regions smaller than minAreaPercent of the image are merged, smallest
  *    first, into the neighbouring region whose cluster colour is closest in
- *    OKLab (ties: longer shared border, then lower id).
+ *    OKLab (ties: longer shared border, then lower id). A small region that
+ *    stands out from all its neighbours (options.keepDistinct) is kept if it
+ *    is at least keepMinShare of the minimum size.
  * 4. Components are labelled again, so same-colour neighbours that met
  *    through a merge become one region.
  */
@@ -87,12 +102,16 @@ export function cleanRegions(
   map: LabelMap,
   clusters: Cluster[],
   minAreaPercent: number,
+  options: Partial<CleanOptions> = {},
 ): CleanResult {
+  const { keepDistinct, keepMinShare } = { ...DEFAULT_CLEAN_OPTIONS, ...options };
   const { width: w, height: h } = map;
   const n = w * h;
   const filtered = majorityFilter(majorityFilter(map));
   const { ids, count } = connectedComponents(filtered);
   const minArea = Math.ceil((Math.max(0, minAreaPercent) / 100) * n);
+  const keepArea = Math.max(1, Math.ceil(minArea * keepMinShare));
+  const keepD2 = keepDistinct * keepDistinct;
 
   // Region stats and adjacency (shared border length).
   const area = new Int32Array(count);
@@ -131,6 +150,7 @@ export function cleanRegions(
         bestBorder = border;
       }
     }
+    if (bestD > keepD2 && area[id] >= keepArea) continue; // stands out: keep it
     // Fold id into target.
     parent[id] = target;
     area[target] += area[id];
