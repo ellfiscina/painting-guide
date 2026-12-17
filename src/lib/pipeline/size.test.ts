@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fitToMaxEdge } from "./index";
+import { fitToMaxEdge } from "./size";
 
 describe("fitToMaxEdge", () => {
   it("scales the long edge down to 600 px", () => {

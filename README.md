@@ -11,3 +11,7 @@ npm test       # Vitest
 npm run build  # static site in out/
 npm run lint
 ```
+
+## Lab
+
+`/lab` (not linked from the app) runs the image pipeline on a photo and shows every stage side by side, with timings. Put your own test photos in `test-images/`: `npm run dev` copies them to `public/test-images/` for the lab gallery, and `npm run build` removes that copy so they are never part of the exported site.

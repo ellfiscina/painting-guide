@@ -1,18 +1,55 @@
-// Image processing pipeline: pure functions, no React, no DOM.
-// Runs inside src/workers/pipeline.worker.ts.
-// Images are processed at max 600 px on the long edge.
+// Image processing pipeline: pure functions, no React. Runs inside
+// src/workers/pipeline.worker.ts. Images are processed at max 600 px on the
+// long edge.
+//
+//   loadImage -> kuwahara -> quantize -> cleanRegions -> valueBands -> traceOutlines
 
-export const MAX_EDGE = 600;
-
-/** Size to process an image at, keeping aspect ratio, long edge <= MAX_EDGE. */
-export function fitToMaxEdge(
-  width: number,
-  height: number,
-  maxEdge: number = MAX_EDGE,
-): { width: number; height: number } {
-  const scale = Math.min(1, maxEdge / Math.max(width, height));
-  return {
-    width: Math.round(width * scale),
-    height: Math.round(height * scale),
-  };
-}
+export * from "./types";
+export { MAX_EDGE, fitToMaxEdge } from "./size";
+export { createRng } from "./rng";
+export { rgbToOklab, oklabToRgb, oklabDist2 } from "./colour";
+export { loadImage, type LoadDeps } from "./load";
+export { kuwahara } from "./kuwahara";
+export {
+  quantize,
+  MAX_SAMPLE,
+  DEFAULT_QUANTIZE_OPTIONS,
+  type QuantizeOptions,
+  type QuantizeResult,
+} from "./quantize";
+export {
+  cleanRegions,
+  majorityFilter,
+  connectedComponents,
+  DEFAULT_CLEAN_OPTIONS,
+  type CleanOptions,
+  type CleanResult,
+} from "./regions";
+export {
+  valueBands,
+  DEFAULT_VALUE_OPTIONS,
+  type ValueBand,
+  type ValueOptions,
+  type ClusterValue,
+} from "./values";
+export {
+  traceOutlines,
+  marchingSquares,
+  simplifyRing,
+  chaikin,
+  ringsToPath,
+  DEFAULT_OUTLINE_OPTIONS,
+  type Outline,
+  type OutlineOptions,
+  type Point,
+} from "./outlines";
+export { renderClusters, renderValues, recount, VALUE_GREYS } from "./render";
+export {
+  sketchRegions,
+  groupClusters,
+  DEFAULT_SKETCH_OPTIONS,
+  type SketchOptions,
+} from "./sketch";
+export { traceBorders, smoothOpen, type Borders } from "./borders";
+export { meanShift, DEFAULT_MEANSHIFT_OPTIONS, type MeanShiftOptions } from "./meanshift";
+export { slic, DEFAULT_SLIC_OPTIONS, type SlicOptions, type SlicResult } from "./slic";

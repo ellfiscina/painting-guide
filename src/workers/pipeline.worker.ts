@@ -1,12 +1,158 @@
 /// <reference lib="webworker" />
 // Runs the image pipeline off the main thread. Photos never leave the device.
+// Each stage's output is cached against the settings it depends on, so moving
+// one slider only re-runs that stage and the ones after it.
 
-export type PipelineRequest = { type: "ping" };
-export type PipelineResponse = { type: "pong" };
+import {
+  cleanRegions,
+  kuwahara,
+  loadImage,
+  meanShift,
+  quantize,
+  slic,
+  recount,
+  renderClusters,
+  renderValues,
+  sketchRegions,
+  traceBorders,
+  valueBands,
+  type CleanResult,
+  type ClusterValue,
+  type Borders,
+  type QuantizeResult,
+  type RgbaImage,
+} from "@/lib/pipeline";
+import type {
+  ClusterInfo,
+  PipelineRequest,
+  PipelineResponse,
+  PipelineResult,
+  StageTimings,
+} from "./pipeline.protocol";
 
-self.onmessage = (event: MessageEvent<PipelineRequest>) => {
-  if (event.data.type === "ping") {
-    const response: PipelineResponse = { type: "pong" };
+type Cached<T> = { key: string; value: T } | null;
+
+let image: Cached<RgbaImage> = null;
+let smoothed: Cached<RgbaImage> = null;
+let quantized: Cached<QuantizeResult> = null;
+let cleaned: Cached<CleanResult> = null;
+let values: Cached<ClusterValue[]> = null;
+let sketch: Cached<{ borders: Borders; shapes: number }> = null;
+
+async function stage<T>(
+  cache: Cached<T>,
+  key: string,
+  run: () => T | Promise<T>,
+  time: (ms: number | null) => void,
+): Promise<{ key: string; value: T }> {
+  if (cache && cache.key === key) {
+    time(null);
+    return cache;
+  }
+  const t0 = performance.now();
+  const value = await run();
+  time(Math.round(performance.now() - t0));
+  return { key, value };
+}
+
+async function handle(req: PipelineRequest): Promise<PipelineResponse> {
+  const { settings: s } = req;
+  const t0 = performance.now();
+  const timings = {} as StageTimings;
+
+  if (image?.key !== req.imageKey && !req.file) {
+    return { type: "error", requestId: req.requestId, needsFile: true, message: "Photo not loaded" };
+  }
+  image = await stage(image, req.imageKey, () => loadImage(req.file!), (ms) => (timings.load = ms));
+
+  const kSmooth =
+    s.smoother === "slic" ? `${req.imageKey}|slic${s.slicSize}` : `${req.imageKey}|r${s.radius}`;
+  smoothed = await stage(
+    smoothed,
+    kSmooth,
+    () => (s.smoother === "slic" ? slic(image!.value, { size: s.slicSize }).image : kuwahara(image!.value, s.radius)),
+    (ms) => (timings.smooth = ms),
+  );
+
+  const kQuant =
+    s.palette === "meanshift" ? `${kSmooth}|ms${s.bandwidth}|k${s.k}` : `${kSmooth}|k${s.k}|s${s.seed}`;
+  quantized = await stage(
+    quantized,
+    kQuant,
+    () =>
+      s.palette === "meanshift"
+        ? meanShift(smoothed!.value, { bandwidth: s.bandwidth, maxColours: s.k })
+        : quantize(smoothed!.value, s.k, s.seed),
+    (ms) => (timings.quantize = ms),
+  );
+
+  const kClean = `${kQuant}|m${s.minAreaPercent}`;
+  cleaned = await stage(
+    cleaned,
+    kClean,
+    () => cleanRegions(quantized!.value, quantized!.value.clusters, s.minAreaPercent),
+    (ms) => (timings.clean = ms),
+  );
+
+  const clusters = recount(quantized.value.clusters, cleaned.value.labels);
+  values = await stage(values, kClean, () => valueBands(clusters), (ms) => (timings.values = ms));
+
+  const kSketch = `${kClean}|t${s.tolerance}|a${s.sketchAreaPercent}`;
+  const c = cleaned.value;
+  sketch = await stage(
+    sketch,
+    kSketch,
+    () => {
+      const shapes = sketchRegions(c, quantized!.value.clusters, { minAreaPercent: s.sketchAreaPercent });
+      const borders = traceBorders(shapes.regionMap, c.width, c.height, { tolerance: s.tolerance });
+      return { borders, shapes: shapes.regions.length };
+    },
+    (ms) => (timings.sketch = ms),
+  );
+
+  const tr = performance.now();
+  const blocks = renderClusters(c.labels, c.width, c.height, clusters);
+  const valueMap = renderValues(c.labels, c.width, c.height, values.value);
+  timings.render = Math.round(performance.now() - tr);
+
+  const info: ClusterInfo[] = clusters.map((cl, i) => ({ ...cl, ...values!.value[i] }));
+  const result: PipelineResult = {
+    type: "result",
+    requestId: req.requestId,
+    imageKey: req.imageKey,
+    width: c.width,
+    height: c.height,
+    // Copies: the cached arrays must stay usable after the transfer.
+    original: image.value.data.slice().buffer,
+    smoothed: smoothed.value.data.slice().buffer,
+    blocks: blocks.data.buffer as ArrayBuffer,
+    values: valueMap.data.buffer as ArrayBuffer,
+    sketch: sketch.value.borders.d,
+    sketchShapes: sketch.value.shapes,
+    clusters: info,
+    regionCount: c.regions.length,
+    timings,
+    totalMs: Math.round(performance.now() - t0),
+  };
+  return result;
+}
+
+self.onmessage = async (event: MessageEvent<PipelineRequest>) => {
+  const req = event.data;
+  if (req.type !== "run") return;
+  try {
+    const res = await handle(req);
+    if (res.type === "result") {
+      self.postMessage(res, [res.original, res.smoothed, res.blocks, res.values]);
+    } else {
+      self.postMessage(res);
+    }
+  } catch (err) {
+    const response: PipelineResponse = {
+      type: "error",
+      requestId: req.requestId,
+      message: err instanceof Error ? err.message : String(err),
+    };
     self.postMessage(response);
   }
 };

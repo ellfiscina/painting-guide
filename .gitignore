@@ -39,3 +39,6 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# lab test photos (copied from test-images/ by npm run dev)
+/public/test-images/
