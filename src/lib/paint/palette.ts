@@ -1,0 +1,96 @@
+import { converter, differenceCiede2000 } from "culori";
+import type { Cluster, Oklab } from "@/lib/pipeline/types";
+import { oklabToRgb } from "@/lib/pipeline/colour";
+import type { PaintSet } from "./paints";
+import { findRecipe, type Recipe, type RecipeOptions } from "./recipe";
+
+export type Swatch = {
+  /** Stable within one palette: the cluster indices joined, e.g. "3+5". */
+  id: string;
+  /** Cluster indices (label-map values) painted with this colour. */
+  clusters: number[];
+  /** Target colour. */
+  hex: string;
+  oklab: Oklab;
+  /** Pixels covered by the merged clusters. */
+  count: number;
+  recipe: Recipe;
+};
+
+export type PaletteOptions = {
+  /** Clusters closer than this (ΔE2000) share one swatch. */
+  mergeBelow: number;
+  recipe?: Partial<RecipeOptions>;
+};
+
+export const DEFAULT_PALETTE_OPTIONS: PaletteOptions = { mergeBelow: 4 };
+
+const toLab = converter("lab");
+const deltaE2000 = differenceCiede2000();
+
+/**
+ * Turns cluster colours into a paintable palette: clusters closer than 4 ΔE
+ * are merged (closest pair first, area-weighted OKLab mean), empty clusters
+ * are dropped, swatches are sorted dark to light, and each gets a recipe
+ * from the paint set.
+ *
+ * Pass clusters whose colour is the swatch target (see clusterMeans) and
+ * whose count is their area.
+ */
+export function buildPalette(
+  clusters: Cluster[],
+  paintSet: PaintSet,
+  options: Partial<PaletteOptions> = {},
+): Swatch[] {
+  const o = { ...DEFAULT_PALETTE_OPTIONS, ...options };
+  type Group = { clusters: number[]; oklab: Oklab; count: number; lab: ReturnType<typeof toLab> };
+  const labOf = (c: Oklab) => toLab({ mode: "oklab", l: c.l, a: c.a, b: c.b });
+  const groups: Group[] = clusters
+    .filter((c) => c.count > 0)
+    .map((c) => ({ clusters: [c.index], oklab: c.oklab, count: c.count, lab: labOf(c.oklab) }));
+
+  for (;;) {
+    let bi = -1;
+    let bj = -1;
+    let bd = o.mergeBelow;
+    for (let i = 0; i < groups.length; i++)
+      for (let j = i + 1; j < groups.length; j++) {
+        const d = deltaE2000(groups[i].lab!, groups[j].lab!);
+        if (d < bd) {
+          bd = d;
+          bi = i;
+          bj = j;
+        }
+      }
+    if (bi < 0) break;
+    const p = groups[bi];
+    const q = groups[bj];
+    const n = p.count + q.count;
+    const oklab = {
+      l: (p.oklab.l * p.count + q.oklab.l * q.count) / n,
+      a: (p.oklab.a * p.count + q.oklab.a * q.count) / n,
+      b: (p.oklab.b * p.count + q.oklab.b * q.count) / n,
+    };
+    groups[bi] = {
+      clusters: [...p.clusters, ...q.clusters].sort((x, y) => x - y),
+      oklab,
+      count: n,
+      lab: labOf(oklab),
+    };
+    groups.splice(bj, 1);
+  }
+
+  return groups
+    .sort((x, y) => x.oklab.l - y.oklab.l || x.clusters[0] - y.clusters[0])
+    .map((g) => {
+      const hex = oklabToRgb(g.oklab).hex.toUpperCase();
+      return {
+        id: g.clusters.join("+"),
+        clusters: g.clusters,
+        hex,
+        oklab: g.oklab,
+        count: g.count,
+        recipe: findRecipe(hex, paintSet, o.recipe),
+      };
+    });
+}

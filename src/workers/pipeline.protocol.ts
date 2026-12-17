@@ -1,6 +1,7 @@
 // Messages between the /lab page and pipeline.worker.ts.
 import type { Cluster } from "@/lib/pipeline/types";
 import type { ClusterValue } from "@/lib/pipeline/values";
+import type { PaintSet, Swatch } from "@/lib/paint";
 
 export type Smoother = "kuwahara" | "slic";
 export type PaletteMethod = "kmeans" | "meanshift";
@@ -23,9 +24,11 @@ export type PipelineSettings = {
   /** Sketch shapes below this percentage of the image are merged. */
   sketchAreaPercent: number;
   seed: number;
+  /** Paints the recipes may use. */
+  paintSet: PaintSet;
 };
 
-export const STAGES = ["load", "smooth", "quantize", "clean", "values", "sketch", "render"] as const;
+export const STAGES = ["load", "smooth", "quantize", "clean", "values", "sketch", "palette", "render"] as const;
 export type Stage = (typeof STAGES)[number];
 
 /** Time per stage in ms; null when the stage's result was reused from cache. */
@@ -58,6 +61,8 @@ export type PipelineResult = {
   sketch: string;
   sketchShapes: number;
   clusters: ClusterInfo[];
+  /** Merged swatches, dark to light, each with a recipe. */
+  palette: Swatch[];
   regionCount: number;
   timings: StageTimings;
   totalMs: number;

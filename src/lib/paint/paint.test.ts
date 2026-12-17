@@ -1,0 +1,195 @@
+import { converter, differenceCiede2000 } from "culori";
+import { beforeEach, describe, expect, it } from "vitest";
+import {
+  EXTENDED_SET,
+  STARTER_SET,
+  addPaint,
+  buildPalette,
+  clearRecipeCache,
+  createCustomSet,
+  findRecipe,
+  mixParts,
+  mixPigments,
+  pigment,
+  removePaint,
+  renamePaint,
+  setPaintColour,
+  usefulPaints,
+  type PaintSet,
+} from ".";
+import { rgbToOklab } from "@/lib/pipeline/colour";
+import type { Cluster } from "@/lib/pipeline/types";
+
+const lch = converter("oklch");
+const de = differenceCiede2000();
+const paint = (id: string) => STARTER_SET.paints.find((p) => p.id === id)!;
+
+beforeEach(() => clearRecipeCache());
+
+describe("mixParts", () => {
+  it("white + blue is a lighter blue", () => {
+    const blue = lch(paint("blue").hex)!;
+    const mix = lch(mixParts([{ paint: paint("white"), amount: 1 }, { paint: paint("blue"), amount: 1 }]))!;
+    expect(mix.l).toBeGreaterThan(blue.l);
+    expect(mix.h!).toBeGreaterThan(230);
+    expect(mix.h!).toBeLessThan(290);
+  });
+
+  it("yellow + blue is a green", () => {
+    const mix = lch(mixParts([{ paint: paint("yellow"), amount: 1 }, { paint: paint("blue"), amount: 1 }]))!;
+    expect(mix.h!).toBeGreaterThan(120);
+    expect(mix.h!).toBeLessThan(170);
+    expect(mix.c).toBeGreaterThan(0.05);
+  });
+
+  it("weighs parts linearly: more yellow gives a yellower green", () => {
+    const y = paint("yellow");
+    const b = paint("blue");
+    const h1 = lch(mixParts([{ paint: y, amount: 1 }, { paint: b, amount: 1 }]))!.h!;
+    const h3 = lch(mixParts([{ paint: y, amount: 3 }, { paint: b, amount: 1 }]))!.h!;
+    expect(h3).toBeLessThan(h1);
+  });
+
+  it("treats black as a strong paint: 1 white + 1 black is a dark grey", () => {
+    const grey = lch(mixParts([{ paint: paint("white"), amount: 1 }, { paint: paint("black"), amount: 1 }]))!;
+    expect(grey.l).toBeLessThan(0.5);
+  });
+
+  it("mixPigments matches mixParts", () => {
+    const ps = [paint("white"), paint("red"), paint("blue"), paint("yellow")];
+    const amounts = [3, 2, 1, 0.25];
+    const fast = mixPigments(ps.map((p) => pigment(p.hex)), amounts).toString();
+    expect(fast).toBe(mixParts(ps.map((p, i) => ({ paint: p, amount: amounts[i] }))));
+  });
+
+  it("one paint returns its own colour", () => {
+    expect(mixParts([{ paint: paint("red"), amount: 2 }])).toBe(paint("red").hex);
+  });
+});
+
+describe("findRecipe", () => {
+  it("a paint's own colour returns that single paint", () => {
+    for (const p of STARTER_SET.paints) {
+      const r = findRecipe(p.hex, STARTER_SET);
+      expect(r.parts).toEqual([{ paintId: p.id, amount: 1 }]);
+      expect(r.deltaE).toBeLessThan(0.5);
+      expect(r.quality).toBe("good");
+    }
+  });
+
+  it("finds a known mix", () => {
+    const target = mixParts([{ paint: paint("yellow"), amount: 2 }, { paint: paint("blue"), amount: 1 }]);
+    const r = findRecipe(target, STARTER_SET);
+    expect(r.quality).toBe("good");
+    expect(r.deltaE).toBeLessThan(2);
+    expect(r.parts.map((p) => p.paintId)).toContain("blue");
+  });
+
+  it("uses at most 3 paints plus a touch, in whole parts 1-6", () => {
+    for (const hex of ["#7A8C5E", "#C79A86", "#3E5C7A", "#B8B0A0", "#6B3B2A", "#E8C9A0"]) {
+      const r = findRecipe(hex, STARTER_SET);
+      const whole = r.parts.filter((p) => p.amount >= 1);
+      const touch = r.parts.filter((p) => p.amount < 1);
+      expect(whole.length).toBeGreaterThanOrEqual(1);
+      expect(whole.length).toBeLessThanOrEqual(3);
+      expect(touch.length).toBeLessThanOrEqual(1);
+      for (const p of whole) expect([1, 2, 3, 4, 5, 6]).toContain(p.amount);
+      for (const p of touch) expect(p.amount).toBe(0.25);
+      expect(new Set(r.parts.map((p) => p.paintId)).size).toBe(r.parts.length);
+    }
+  });
+
+  it("reports the result's real distance and quality", () => {
+    const r = findRecipe("#7A8C5E", STARTER_SET);
+    expect(r.deltaE).toBeCloseTo(de(r.resultHex, "#7A8C5E"), 1);
+    expect(findRecipe("#00FF00", { id: "x", name: "x", paints: [paint("red")] }).quality).toBe("cannot-match");
+  });
+
+  it("prefers a simpler recipe when it is nearly as close", () => {
+    // Slightly off pure white: plain white should win over a fussy tint.
+    const r = findRecipe("#F2F2F0", STARTER_SET);
+    expect(r.parts).toEqual([{ paintId: "white", amount: 1 }]);
+  });
+
+  it("is deterministic", () => {
+    const a = findRecipe("#5E7A8C", EXTENDED_SET);
+    clearRecipeCache();
+    const b = findRecipe("#5E7A8C", EXTENDED_SET);
+    expect(b).toEqual(a);
+  });
+
+  it("handles an empty set", () => {
+    const r = findRecipe("#808080", { id: "e", name: "e", paints: [] });
+    expect(r).toMatchObject({ parts: [], quality: "cannot-match" });
+  });
+
+  it("cuts big sets to white, the darkest paint and close hues", () => {
+    const t = rgbToOklab(60, 120, 60);
+    const kept = usefulPaints(EXTENDED_SET.paints, t, 6).map((p) => p.id);
+    expect(kept).toHaveLength(6);
+    expect(kept).toContain("white");
+    expect(kept).toContain("black");
+    expect(kept).toContain("phthalo-green");
+  });
+
+  it("finishes a 16-colour palette in under a second", () => {
+    const targets = Array.from({ length: 16 }, (_, i) => {
+      const h = (i * 360) / 16;
+      return `hsl(${h}, ${30 + (i % 3) * 20}%, ${25 + (i % 4) * 15}%)`;
+    }).map((c) => converter("rgb")(c)!).map((c) => {
+      const to = (v: number) => Math.round(v * 255).toString(16).padStart(2, "0");
+      return `#${to(c.r)}${to(c.g)}${to(c.b)}`;
+    });
+    for (const set of [STARTER_SET, EXTENDED_SET]) {
+      clearRecipeCache();
+      const t0 = performance.now();
+      for (const hex of targets) findRecipe(hex, set);
+      expect(performance.now() - t0).toBeLessThan(1000);
+    }
+  });
+});
+
+describe("buildPalette", () => {
+  const cluster = (index: number, rgb: [number, number, number], count: number): Cluster => ({
+    index,
+    oklab: rgbToOklab(...rgb),
+    rgb,
+    hex: "#000000",
+    count,
+  });
+
+  it("merges near-identical clusters, drops empty ones, sorts dark to light", () => {
+    const palette = buildPalette(
+      [
+        cluster(0, [230, 220, 200], 100),
+        cluster(1, [40, 60, 40], 300),
+        cluster(2, [42, 61, 41], 100),
+        cluster(3, [200, 60, 50], 0),
+        cluster(4, [120, 140, 180], 50),
+      ],
+      STARTER_SET,
+    );
+    expect(palette.map((s) => s.clusters)).toEqual([[1, 2], [4], [0]]);
+    expect(palette[0].count).toBe(400);
+    for (let i = 1; i < palette.length; i++) expect(palette[i].oklab.l).toBeGreaterThan(palette[i - 1].oklab.l);
+    for (const s of palette) expect(s.recipe.parts.length).toBeGreaterThan(0);
+  });
+});
+
+describe("custom paint sets", () => {
+  it("adds, renames, recolours and removes paints without mutating", () => {
+    const base: PaintSet = createCustomSet(STARTER_SET);
+    let s = addPaint(base, "Titanium white", "#ffffff");
+    expect(s.paints.at(-1)!.id).toBe("titanium-white");
+    s = addPaint(s, "Titanium white", "#fefefe");
+    expect(s.paints.at(-1)!.id).toBe("titanium-white-2");
+    s = renamePaint(s, "red", "Cadmium red");
+    s = setPaintColour(s, "red", "#e03020");
+    expect(s.paints.find((p) => p.id === "red")).toMatchObject({ name: "Cadmium red", hex: "#E03020" });
+    s = removePaint(s, "black");
+    expect(s.paints.some((p) => p.id === "black")).toBe(false);
+    expect(base.paints).toHaveLength(5);
+    expect(STARTER_SET.paints.find((p) => p.id === "red")!.name).toBe("Primary red");
+    expect(() => addPaint(s, "Bad", "red")).toThrow();
+  });
+});

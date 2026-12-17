@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type {
   PipelineRequest,
   PipelineResponse,
@@ -8,20 +8,25 @@ import type {
   PipelineSettings,
 } from "@/workers/pipeline.protocol";
 import { STAGES } from "@/workers/pipeline.protocol";
+import { PalettePanel, usePaintSets } from "./palette-panel";
 
-const DEFAULTS: PipelineSettings = {
+const DEFAULTS: Omit<PipelineSettings, "paintSet"> = {
   smoother: "kuwahara",
   palette: "kmeans",
   slicSize: 12,
   bandwidth: 0.05,
   k: 8, radius: 4, minAreaPercent: 0.25, tolerance: 1.5, sketchAreaPercent: 1, seed: 1 };
+type BaseSettings = Omit<PipelineSettings, "paintSet">;
 const DEBOUNCE_MS = 120;
 
 type Photo = { key: string; file: Blob; name: string };
 
 export function LabClient() {
   const workerRef = useRef<Worker | null>(null);
-  const [settings, setSettings] = useState(DEFAULTS);
+  const [base, setBase] = useState<BaseSettings>(DEFAULTS);
+  const sets = usePaintSets();
+  const paintSet = sets.current;
+  const settings: PipelineSettings = useMemo(() => ({ ...base, paintSet }), [base, paintSet]);
   const [photo, setPhoto] = useState<Photo | null>(null);
   const [result, setResult] = useState<PipelineResult | null>(null);
   const [busy, setBusy] = useState(false);
@@ -125,7 +130,7 @@ export function LabClient() {
     setPhoto({ key: `test:${name}`, file: await res.blob(), name: name.split("/").pop()! });
   };
 
-  const set = (patch: Partial<PipelineSettings>) => setSettings((s) => ({ ...s, ...patch }));
+  const set = (patch: Partial<BaseSettings>) => setBase((s) => ({ ...s, ...patch }));
 
   return (
     <main className="flex flex-1 gap-6 p-6">
@@ -173,6 +178,9 @@ export function LabClient() {
             <Panel title="Sketch"><Sketch r={result} /></Panel>
             <Panel title="Values"><Raster r={result} buffer={result.values} /></Panel>
             <Panel title="Colours"><Swatches r={result} /></Panel>
+            <div className="col-span-full">
+              <PalettePanel palette={result.palette} sets={sets} busy={busy} />
+            </div>
           </>
         ) : (
           <div className="col-span-full flex h-96 items-center justify-center rounded-2xl border-2 border-dashed border-line text-muted">
