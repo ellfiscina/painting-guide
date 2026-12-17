@@ -1,0 +1,27 @@
+@import "tailwindcss";
+
+@theme {
+  --color-background: #f5f0e8;
+  --color-surface: #fffdf9;
+  --color-ink: #2a2420;
+  --color-muted: #7a6f66;
+  --color-line: #e3dacd;
+  --color-accent: #c4553a;
+  --color-accent-soft: #f3ddd4;
+
+  --font-heading: var(--font-fraunces);
+  --font-sans: var(--font-dm-sans);
+}
+
+body {
+  background: var(--color-background);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--font-heading);
+  font-weight: 600;
+}
