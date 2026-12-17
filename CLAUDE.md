@@ -9,7 +9,7 @@ A web app that helps beginners paint from a reference photo. The user uploads a 
 - Process images at max 600 px on the long edge; scale results up for display.
 
 ## Design
-- Primary device: tablet landscape (1194x834). Also desktop. Phone is not a target.
+- Primary device: tablet landscape (1194x834). Also tablet portrait, desktop and phones (upright 390x844 and sideways 844x390). Layout variants in globals.css: `phone:` (under 640 px wide: screens stack and scroll, paint screen stays fixed) and `short:` (under 540 px tall: side by side, tighter).
 - Touch targets at least 48 px. Minimal text; prefer visual cues.
 - Colours: background #F5F0E8, surface #FFFDF9, ink #2A2420, muted #7A6F66, line #E3DACD, accent #C4553A, accent soft #F3DDD4.
 - Fonts: Fraunces SemiBold for headings, DM Sans for UI (via next/font).

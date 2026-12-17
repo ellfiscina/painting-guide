@@ -30,9 +30,11 @@ export default function SetupPage() {
   return (
     <Screen
       bar={<><IconLink href="/" label="Back"><ArrowLeft /></IconLink><Title>Set up</Title></>}
-      className="gap-10 portrait:flex-col portrait:gap-6"
+      className="gap-10 portrait:flex-col portrait:gap-6 short:gap-6"
+      phoneScroll
     >
-      <section className="relative flex min-h-0 min-w-0 flex-1 flex-col items-center gap-5 rounded-[28px] bg-surface p-[30px] pb-6">
+      <section className="relative flex min-h-0 min-w-0 flex-1 flex-col items-center gap-5 rounded-[28px] bg-surface p-[30px] pb-6
+        phone:h-[52dvh] phone:flex-none phone:gap-3 phone:rounded-[22px] phone:p-3 short:gap-2 short:rounded-[22px] short:p-3">
         <div className="relative min-h-0 w-full flex-1">
           {view === "photo" || !result ? (
             <PhotoCrop url={photoUrl} crop={settings.crop} editable={view === "photo"}
@@ -46,7 +48,7 @@ export default function SetupPage() {
           )}
           {view === "blocks" && !result && !pipeline.error && <Working show />}
         </div>
-        <div className="flex shrink-0 rounded-full bg-ink/85 p-[5px]" role="radiogroup" aria-label="Preview">
+        <div className="flex shrink-0 rounded-full bg-ink/85 p-[5px] short:p-1" role="radiogroup" aria-label="Preview">
           {(["photo", "blocks"] as const).map((v) => (
             <button key={v} type="button" role="radio" aria-checked={view === v} onClick={() => setView(v)}
               className={`min-h-12 min-w-24 rounded-full px-5 text-[15px] font-medium transition-colors ${
@@ -58,14 +60,15 @@ export default function SetupPage() {
         <PipelineError busy={pipeline.busy} error={pipeline.error} />
       </section>
 
-      <aside className="flex w-[354px] shrink-0 flex-col gap-8 overflow-y-auto pt-2 portrait:w-full portrait:flex-none">
+      <aside className="flex w-[354px] shrink-0 flex-col gap-8 overflow-y-auto pt-2 portrait:w-full portrait:flex-none
+        phone:gap-6 phone:overflow-visible phone:pt-0 short:w-[320px] short:gap-5 short:pt-0">
         <Section label="Medium">
-          <div className="grid grid-cols-2 gap-3 portrait:grid-cols-4" role="radiogroup" aria-label="Medium">
+          <div className="grid grid-cols-2 gap-3 sm:portrait:grid-cols-4" role="radiogroup" aria-label="Medium">
             {MEDIUM_ORDER.filter((m) => MEDIA.includes(m)).map((m) => {
               const on = settings.medium === m;
               return (
                 <button key={m} type="button" role="radio" aria-checked={on} onClick={() => setSettings({ medium: m })}
-                  className={`flex min-h-14 items-center gap-2.5 rounded-2xl border-2 px-[17px] text-[17px] transition-colors ${
+                  className={`flex min-h-14 items-center gap-2.5 rounded-2xl border-2 px-[17px] text-[17px] transition-colors phone:px-3.5 short:min-h-12 ${
                     on ? "border-accent bg-accent-soft font-semibold" : "border-line bg-surface text-muted hover:border-accent/50"}`}>
                   <span className="h-3.5 w-3.5 shrink-0 rounded-full" style={{ background: MEDIUM[m].dot }} />
                   {MEDIUM[m].label}
@@ -97,7 +100,8 @@ export default function SetupPage() {
 
         <div className="flex-1" />
         <Link href="/palette"
-          className="flex min-h-14 shrink-0 items-center justify-center gap-2 rounded-full bg-accent text-[17px] font-medium text-surface hover:brightness-95">
+          className="flex min-h-14 shrink-0 items-center justify-center gap-2 rounded-full bg-accent text-[17px] font-medium text-surface shadow-ink/20 hover:brightness-95
+            phone:sticky phone:bottom-4 phone:shadow-lg short:sticky short:bottom-0 short:shadow-lg">
           Make my palette <ArrowRight />
         </Link>
       </aside>

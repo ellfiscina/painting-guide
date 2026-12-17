@@ -80,7 +80,7 @@ export function HomeScreenTip() {
     }
   };
   return (
-    <div className="flex items-center gap-4 rounded-2xl bg-accent-soft py-2 pl-5 pr-2 text-[15px]">
+    <div className="flex items-center gap-4 rounded-2xl bg-accent-soft py-2 pl-5 pr-2 text-[15px] phone:gap-3 phone:pl-4 phone:text-[14px]">
       <ShareIcon />
       <p className="flex-1">
         <span className="font-semibold">Keep your paintings safe:</span> tap Share, then <span className="font-semibold">Add to Home Screen</span>.
@@ -116,7 +116,7 @@ function Card({ project, onOpen, onDelete, onDownload, opening, disabled }: {
   const at = Math.min(project.step + 1, of);
 
   return (
-    <li className="relative w-[176px] shrink-0">
+    <li className="relative w-[176px] shrink-0 phone:w-[150px]">
       <button type="button" onClick={onOpen} disabled={disabled}
         aria-label={`${project.name}, step ${at} of ${of}`}
         className={`flex w-full flex-col gap-2 rounded-2xl border-2 bg-surface p-2 text-left transition-colors hover:border-accent ${

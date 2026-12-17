@@ -1,5 +1,14 @@
 @import "tailwindcss";
 
+/*
+ * Layout modes besides the tablet/desktop default:
+ * phone: a phone held upright (or a narrow split-view window). Screens stack
+ *   and scroll; the paint screen stays fixed.
+ * short: a phone on its side. Side by side like the tablet, but tighter.
+ */
+@custom-variant phone (@media (max-width: 639px));
+@custom-variant short (@media (max-height: 540px) and (min-width: 640px));
+
 @theme {
   --color-background: #f5f0e8;
   --color-surface: #fffdf9;

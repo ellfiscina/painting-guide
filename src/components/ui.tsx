@@ -13,11 +13,19 @@ import {
 } from "react";
 import type { LayerScene } from "@/lib/steps";
 
-/** Screen frame: top bar, then the content filling the rest of the screen. */
-export function Screen({ bar, children, className = "" }: { bar: ReactNode; children: ReactNode; className?: string }) {
+/**
+ * Screen frame: top bar, then the content filling the rest of the screen.
+ * With `phoneScroll`, an upright phone gets a page that scrolls instead,
+ * so content below a picture doesn't squeeze the picture away.
+ */
+export function Screen({ bar, children, className = "", phoneScroll = false }: {
+  bar: ReactNode; children: ReactNode; className?: string; phoneScroll?: boolean;
+}) {
   return (
-    <main className="mx-auto flex h-dvh w-full max-w-[1440px] flex-col gap-7 px-6 pb-8 pt-7 sm:px-10 lg:pb-12">
-      <header className="flex h-14 shrink-0 items-center gap-4">{bar}</header>
+    <main className={`mx-auto flex h-dvh w-full max-w-[1440px] flex-col gap-7 px-6 pb-8 pt-7 sm:px-10 lg:pb-12
+      phone:gap-4 phone:px-4 phone:pb-4 phone:pt-3 short:gap-3 short:px-6 short:pb-3 short:pt-3 ${
+      phoneScroll ? "phone:h-auto phone:min-h-dvh" : ""}`}>
+      <header className="flex h-14 shrink-0 items-center gap-4 phone:h-12 phone:gap-3 short:h-12">{bar}</header>
       <div className={`flex min-h-0 flex-1 ${className}`}>{children}</div>
     </main>
   );
@@ -34,7 +42,7 @@ export function IconLink({ href, label, children }: { href: string; label: strin
 }
 
 export function Title({ children }: { children: ReactNode }) {
-  return <h1 className="truncate text-[28px] leading-tight">{children}</h1>;
+  return <h1 className="truncate text-[28px] leading-tight phone:text-[24px] short:text-[24px]">{children}</h1>;
 }
 
 type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & { variant?: "primary" | "outline"; size?: "md" | "lg" };
@@ -47,7 +55,7 @@ export function Button({ variant = "outline", size = "lg", className = "", ...re
   const height = size === "lg" ? "min-h-14 px-7 text-[17px]" : "min-h-12 px-6 text-[15px]";
   return (
     <button type="button" {...rest}
-      className={`inline-flex select-none items-center justify-center gap-2 rounded-full font-medium transition disabled:opacity-40 ${look} ${height} ${className}`} />
+      className={`inline-flex shrink-0 select-none items-center whitespace-nowrap justify-center gap-2 rounded-full font-medium transition disabled:opacity-40 ${look} ${height} ${className}`} />
   );
 }
 
@@ -204,7 +212,7 @@ export function SceneSvg({ scene, onPick, className = "" }: {
 export function PipelineError({ busy, error }: { busy: boolean; error: string | null }) {
   if (error && !busy) {
     return (
-      <div role="alert" className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-4 rounded-[28px] bg-surface/95 p-8 text-center">
+      <div role="alert" className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-4 rounded-[28px] bg-surface/95 p-8 text-center phone:p-5 short:gap-2 short:p-4">
         <p className="text-xl font-semibold">This photo didn&apos;t work.</p>
         <p className="max-w-sm text-[15px] text-muted">
           {/decod/i.test(error) ? "This browser can't open that file. Try a JPEG or PNG." : error}
@@ -226,11 +234,12 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-6" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-6 phone:items-end phone:p-0 short:p-3" onClick={onClose}>
       <div role="dialog" aria-modal aria-label={title} onClick={(e) => e.stopPropagation()}
-        className="flex max-h-full w-full max-w-[560px] flex-col gap-5 overflow-y-auto rounded-[28px] bg-surface p-8 shadow-xl">
+        className="flex max-h-full w-full max-w-[560px] flex-col gap-5 overflow-y-auto overscroll-contain rounded-[28px] bg-surface p-8 shadow-xl
+          phone:max-h-[90dvh] phone:rounded-b-none phone:p-5 phone:pb-8 short:p-5">
         <div className="flex items-center justify-between gap-4">
-          <h2 className="text-[28px]">{title}</h2>
+          <h2 className="text-[28px] phone:text-[24px]">{title}</h2>
           <Button variant="primary" size="md" onClick={onClose}>Done</Button>
         </div>
         {children}
@@ -242,7 +251,7 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
 /** A message at the top of the screen, with a button to close it. */
 export function Toast({ message, onClose }: { message: string; onClose: () => void }) {
   return (
-    <div role="alert" className="fixed inset-x-0 top-4 z-50 flex justify-center px-6 print:hidden">
+    <div role="alert" className="fixed inset-x-0 top-4 z-50 flex justify-center px-6 phone:px-3 print:hidden">
       <div className="flex max-w-[640px] items-center gap-4 rounded-2xl bg-ink py-2 pl-6 pr-2 text-[15px] text-surface shadow-xl">
         <p>{message}</p>
         <button type="button" onClick={onClose} aria-label="Close"

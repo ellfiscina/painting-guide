@@ -18,9 +18,11 @@ export default function SavePage() {
   return (
     <Screen
       bar={<><IconLink href="/paint" label="Back to the steps"><ArrowLeft /></IconLink><Logo /></>}
-      className="items-stretch gap-[50px] portrait:flex-col portrait:gap-8"
+      className="items-stretch gap-[50px] portrait:flex-col portrait:gap-8 phone:gap-6 short:gap-6"
+      phoneScroll
     >
-      <section className="relative flex min-h-0 min-w-0 flex-1 rounded-[28px] bg-surface p-[30px] landscape:max-w-[600px]">
+      <section className="relative flex min-h-0 min-w-0 flex-1 rounded-[28px] bg-surface p-[30px] landscape:max-w-[600px]
+        phone:h-[40dvh] phone:flex-none phone:rounded-[22px] phone:p-3 short:rounded-[22px] short:p-3">
         {result ? (
           <Fit aspect={result.width / result.height}>
             <Raster width={result.width} height={result.height} buffer={result.blocks} className="rounded-2xl" />
@@ -29,14 +31,14 @@ export default function SavePage() {
         <PipelineError busy={project.pipeline.busy} error={project.pipeline.error} />
       </section>
 
-      <div className="flex min-w-0 flex-1 flex-col justify-center gap-5 portrait:flex-none">
-        <div className="mb-3 flex flex-col gap-2">
-          <h1 className="text-[52px] leading-tight">Nice work.</h1>
+      <div className="flex min-w-0 flex-1 flex-col justify-center gap-5 portrait:flex-none phone:gap-4 short:justify-start short:gap-3 short:overflow-y-auto">
+        <div className="mb-3 flex flex-col gap-2 phone:mb-1 short:mb-0 short:gap-0">
+          <h1 className="text-[52px] leading-tight phone:text-[38px] short:text-[34px]">Nice work.</h1>
           <p className="text-lg text-muted">Keep what you made.</p>
         </div>
 
         <button type="button" onClick={save.save} disabled={!save.ready}
-          className="flex min-h-[103px] items-center gap-[18px] rounded-3xl border-2 border-line bg-surface px-[21px] text-left transition-colors hover:border-accent disabled:opacity-60">
+          className="flex min-h-[103px] shrink-0 items-center gap-[18px] rounded-3xl border-2 border-line bg-surface px-[21px] text-left transition-colors hover:border-accent disabled:opacity-60 phone:min-h-[88px] phone:gap-4 phone:px-4 short:min-h-[84px]">
           <span className="grid h-16 w-16 shrink-0 grid-cols-2 place-items-center gap-1 rounded-2xl bg-accent-soft p-2.5" aria-hidden>
             {four.map((s) => <span key={s.id} className="h-[19px] w-[19px] rounded-full" style={{ background: s.hex }} />)}
           </span>
@@ -69,7 +71,7 @@ export default function SavePage() {
 function SaveProject({ project, thumb }: { project: ReturnType<typeof useProject>; thumb: ReactNode }) {
   const state = project.saveState;
   const [draft, setDraft] = useState<string | null>(null);
-  const box = "flex min-h-[103px] items-center gap-[18px] rounded-3xl border-2 bg-surface px-[21px]";
+  const box = "flex min-h-[103px] shrink-0 items-center gap-[18px] rounded-3xl border-2 bg-surface px-[21px] phone:min-h-[88px] phone:gap-4 phone:px-4 short:min-h-[84px]";
   const icon = <span className="h-16 w-16 shrink-0 overflow-hidden rounded-2xl" aria-hidden>{thumb}</span>;
 
   if (state.kind === "saved") {

@@ -75,18 +75,18 @@ export default function PaintPage() {
         <div className="flex-1" />
         {steps.length > 0 && (
           <div className="flex items-center gap-3.5" aria-label={`Step ${current + 1} of ${steps.length}`}>
-            <span className="h-1.5 w-[180px] overflow-hidden rounded-full bg-line portrait:w-24">
+            <span className="h-1.5 w-[180px] overflow-hidden rounded-full bg-line portrait:w-24 phone:hidden short:w-24">
               <span className="block h-full rounded-full bg-accent transition-[width]" style={{ width: `${((current + 1) / steps.length) * 100}%` }} />
             </span>
             <span className="text-[15px] font-medium tabular-nums text-muted">{current + 1} / {steps.length}</span>
           </div>
         )}
       </>}
-      className="flex-col gap-[26px]"
+      className="flex-col gap-[26px] phone:gap-3 short:flex-row short:gap-3"
     >
-      <div className="flex min-h-0 flex-1 gap-6">
+      <div className="flex min-h-0 min-w-0 flex-1 gap-6 phone:flex-col phone:gap-2 short:gap-2">
         <StepRail steps={steps} swatches={swatches} current={current} onPick={go} />
-        <div className="relative min-w-0 flex-1 overflow-hidden rounded-[20px] border border-line bg-[#FBF8F2]">
+        <div className="relative min-h-0 min-w-0 flex-1 overflow-hidden rounded-[20px] border border-line bg-[#FBF8F2] phone:rounded-2xl short:rounded-2xl">
           <div ref={viewport} className="h-full w-full touch-none">
             <div ref={content} className="h-full w-full origin-top-left">
               {result && scene ? (
@@ -102,27 +102,35 @@ export default function PaintPage() {
         </div>
       </div>
 
-      <div className="flex h-24 shrink-0 items-center gap-6 rounded-[20px] bg-surface px-6">
-        <div className="flex min-w-0 flex-1 items-center gap-7 overflow-x-auto py-2">
+      {/* What to paint, then the controls: a bar below the picture; on a phone
+          on its side, a column beside it. */}
+      <div className="flex h-24 shrink-0 items-center gap-6 rounded-[20px] bg-surface px-6
+        phone:h-auto phone:flex-col phone:items-stretch phone:gap-2 phone:rounded-2xl phone:p-3
+        short:h-auto short:w-[320px] short:flex-col short:items-stretch short:gap-2 short:rounded-2xl short:p-3">
+        <div className="flex min-w-0 flex-1 items-center gap-7 overflow-x-auto py-2
+          phone:flex-none phone:flex-wrap phone:gap-x-5 phone:gap-y-3 phone:py-1
+          short:min-h-0 short:flex-wrap short:content-start short:gap-x-5 short:gap-y-3 short:overflow-y-auto short:py-1">
           {step && <StepColours key={step.id} step={step} swatches={swatches} names={names} paints={set.paints} />}
         </div>
+        <div className="flex shrink-0 items-center gap-6 phone:gap-3 short:gap-3">
         <button type="button" aria-label="Hold to see the photo"
           onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); setPeek(true); }}
           onPointerUp={() => setPeek(false)} onPointerCancel={() => setPeek(false)} onLostPointerCapture={() => setPeek(false)}
           onKeyDown={(e) => e.key === " " && setPeek(true)} onKeyUp={() => setPeek(false)}
           onContextMenu={(e) => e.preventDefault()}
-          className={`hold min-h-14 shrink-0 touch-none rounded-full border px-7 text-[15px] font-medium transition-colors ${
+          className={`hold min-h-14 shrink-0 touch-none rounded-full border px-7 text-[15px] font-medium transition-colors phone:flex-1 phone:px-4 short:flex-1 short:whitespace-nowrap short:px-3 ${
             peek ? "border-ink bg-ink text-surface" : "border-line bg-surface"}`}>
           Hold to see photo
         </button>
         <button type="button" aria-label="Previous step" disabled={current === 0} onClick={() => go(current - 1)}
-          className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full border border-line bg-surface disabled:opacity-35">
+          className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full border border-line bg-surface disabled:opacity-35 phone:h-14 phone:w-14 short:h-14 short:w-14">
           <ArrowLeft />
         </button>
         <button type="button" aria-label={last ? "Finish" : "Next step"} onClick={next} disabled={!steps.length}
-          className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-accent text-surface hover:brightness-95 disabled:opacity-35">
+          className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-accent text-surface hover:brightness-95 disabled:opacity-35 phone:h-14 phone:w-14 short:h-14 short:w-14">
           {last ? <Check /> : <ArrowRight />}
         </button>
+        </div>
       </div>
     </Screen>
   );
@@ -132,7 +140,7 @@ export default function PaintPage() {
 function StepTitle({ step, onRename }: { step: Step; onRename: (name: string) => void }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(step.name);
-  if (step.kind === "sketch") return <h1 className="truncate text-[28px]">{step.name}</h1>;
+  if (step.kind === "sketch") return <h1 className="truncate text-[28px] phone:text-[22px] short:text-[24px]">{step.name}</h1>;
   if (editing) {
     const done = (save: boolean) => {
       if (save) onRename(draft);
@@ -145,13 +153,13 @@ function StepTitle({ step, onRename }: { step: Step; onRename: (name: string) =>
           if (e.key === "Enter") done(true);
           if (e.key === "Escape") done(false);
         }}
-        className="h-12 min-w-0 rounded-xl border-2 border-accent bg-surface px-3 font-heading text-[26px] outline-none" />
+        className="h-12 min-w-0 rounded-xl border-2 border-accent bg-surface px-3 font-heading text-[26px] outline-none phone:text-[20px]" />
     );
   }
   return (
     <button type="button" onClick={() => { setDraft(step.name); setEditing(true); }} aria-label={`${step.name}, rename`}
       className="group flex min-h-12 min-w-0 items-center gap-2.5 rounded-xl">
-      <h1 className="truncate text-[28px]">{step.name}</h1>
+      <h1 className="truncate text-[28px] phone:text-[22px] short:text-[24px]">{step.name}</h1>
       <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.6"
         className="shrink-0 text-muted opacity-60 group-hover:opacity-100" aria-hidden>
         <path d="M11.5 3.5l3 3L6 15H3v-3z" strokeLinejoin="round" />
@@ -196,7 +204,7 @@ function StepColours({ step, swatches, names, paints }: {
   if (colours.length <= 2 && parts <= 12) {
     return colours.map((sw, i) => (
       <div key={sw.id} className="flex shrink-0 items-center gap-7">
-        {i > 0 && <span className="h-[52px] w-px bg-line" aria-hidden />}
+        {i > 0 && <span className="h-[52px] w-px bg-line phone:hidden short:hidden" aria-hidden />}
         {recipe(sw)}
       </div>
     ));
@@ -209,8 +217,8 @@ function PickOne({ colours, render }: { colours: Swatch[]; render: (s: Swatch) =
   const [picked, setPicked] = useState(0);
   const sw = colours[Math.min(picked, colours.length - 1)];
   return (
-    <div className="flex min-w-0 items-center gap-5">
-      <div className="flex shrink-0" role="tablist" aria-label="Colours in this step">
+    <div className="flex min-w-0 items-center gap-5 phone:flex-wrap phone:gap-2 short:flex-wrap short:gap-2">
+      <div className="flex shrink-0 flex-wrap" role="tablist" aria-label="Colours in this step">
         {colours.map((c, i) => (
           <button key={c.id} type="button" role="tab" aria-selected={c === sw} onClick={() => setPicked(i)}
             aria-label={`Colour ${i + 1} of ${colours.length}`}
@@ -220,7 +228,7 @@ function PickOne({ colours, render }: { colours: Swatch[]; render: (s: Swatch) =
           </button>
         ))}
       </div>
-      <span className="h-[52px] w-px shrink-0 bg-line" aria-hidden />
+      <span className="h-[52px] w-px shrink-0 bg-line phone:hidden short:hidden" aria-hidden />
       {sw && render(sw)}
     </div>
   );
@@ -230,8 +238,14 @@ function PickOne({ colours, render }: { colours: Swatch[]; render: (s: Swatch) =
 function StepRail({ steps, swatches, current, onPick }: {
   steps: Step[]; swatches: Map<string, Swatch>; current: number; onPick: (i: number) => void;
 }) {
+  // Keep the current step in view when the rail scrolls.
+  const list = useRef<HTMLOListElement>(null);
+  useEffect(() => {
+    list.current?.querySelector('[aria-current="step"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [current]);
   return (
-    <ol className="flex w-14 shrink-0 flex-col items-center overflow-y-auto py-3" aria-label="Steps">
+    <ol ref={list} className="flex w-14 shrink-0 flex-col items-center overflow-y-auto py-3
+      phone:w-full phone:flex-row phone:overflow-x-auto phone:overflow-y-hidden phone:py-0 short:py-0" aria-label="Steps">
       {steps.map((s) => {
         const hexes = s.colourIds.map((id) => swatches.get(id)?.hex ?? "transparent");
         const on = s.index === current;
@@ -245,7 +259,7 @@ function StepRail({ steps, swatches, current, onPick }: {
           <li key={s.id}>
             <button type="button" onClick={() => onPick(s.index)} aria-label={`Step ${s.index + 1}: ${s.name}`}
               aria-current={on ? "step" : undefined} title={s.name}
-              className="flex h-[54px] w-14 items-center justify-center">
+              className="flex h-[54px] w-14 items-center justify-center phone:w-[52px] short:h-[50px]">
               <span
                 className={`flex items-center justify-center rounded-full transition-all ${
                   on ? "h-[52px] w-[52px] border-[3px] border-accent" : "h-10 w-10"} ${s.index > current ? "opacity-45" : ""} ${
