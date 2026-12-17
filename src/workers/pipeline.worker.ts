@@ -3,7 +3,9 @@
 // Each stage's output is cached against the settings it depends on, so moving
 // one slider only re-runs that stage and the ones after it.
 
+import { buildPalette, paintSetKey, type Swatch } from "@/lib/paint";
 import {
+  clusterMeans,
   cleanRegions,
   kuwahara,
   loadImage,
@@ -38,6 +40,12 @@ let quantized: Cached<QuantizeResult> = null;
 let cleaned: Cached<CleanResult> = null;
 let values: Cached<ClusterValue[]> = null;
 let sketch: Cached<{ borders: Borders; shapes: number }> = null;
+let photoSmoothed: Cached<RgbaImage> = null;
+let palette: Cached<Swatch[]> = null;
+
+// Swatch colours come from the photo, lightly smoothed, not from the
+// heavily smoothed image the colours were clustered on.
+const SWATCH_RADIUS = 1;
 
 async function stage<T>(
   cache: Cached<T>,
@@ -110,6 +118,19 @@ async function handle(req: PipelineRequest): Promise<PipelineResponse> {
     (ms) => (timings.sketch = ms),
   );
 
+  palette = await stage(
+    palette,
+    `${kClean}|${paintSetKey(s.paintSet)}`,
+    () => {
+      photoSmoothed = photoSmoothed?.key === req.imageKey
+        ? photoSmoothed
+        : { key: req.imageKey, value: kuwahara(image!.value, SWATCH_RADIUS) };
+      const targets = clusterMeans(clusters, c.labels, photoSmoothed.value);
+      return buildPalette(targets, s.paintSet);
+    },
+    (ms) => (timings.palette = ms),
+  );
+
   const tr = performance.now();
   const blocks = renderClusters(c.labels, c.width, c.height, clusters);
   const valueMap = renderValues(c.labels, c.width, c.height, values.value);
@@ -130,6 +151,7 @@ async function handle(req: PipelineRequest): Promise<PipelineResponse> {
     sketch: sketch.value.borders.d,
     sketchShapes: sketch.value.shapes,
     clusters: info,
+    palette: palette.value,
     regionCount: c.regions.length,
     timings,
     totalMs: Math.round(performance.now() - t0),
