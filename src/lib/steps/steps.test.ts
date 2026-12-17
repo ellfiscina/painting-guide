@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { converter, formatHex } from "culori";
 import type { Region } from "@/lib/pipeline/types";
 import type { Swatch } from "@/lib/paint/palette";
+import { STARTER_SET, watercolourSet } from "@/lib/paint/paints";
 import { buildSteps, colourName, renderLayers, type Medium } from ".";
 
 const toOklab = converter("oklab");
@@ -108,8 +109,37 @@ describe("buildSteps", () => {
     const names = steps.map((s) => s.name);
     expect(names[0]).toBe("Sketch");
     expect(new Set(names).size).toBe(names.length);
-    expect(names).toContain("Deep green");
-    expect(names).toContain("Deep green 2");
+    expect(names).toContain("Deep green, darker");
+    expect(names).toContain("Deep green, lighter");
+  });
+
+  it("watercolour: reserves only near-white colours, not a small pale peach", () => {
+    const pal = [...palette.slice(0, 5), swatch(5, "#E7B396")];
+    const steps = buildSteps(regions([20, 20, 20, 20, 17, 3]), pal, "watercolour");
+    expect(steps.some((s) => s.kind === "reserve")).toBe(false);
+    expect(steps.find((s) => s.colourIds.includes("5"))!.kind).toBe("paint");
+  });
+
+  it("opaque: a sky split over several colours is painted first, as one mass", () => {
+    // Sky: light blue 14% + pale blue 7%, both touching the top. Dark green is the biggest colour.
+    expect(paintIds("acrylic", [40, 20, 16, 14, 7, 3], [0, 3, 4]).slice(0, 3)).toEqual(["3", "4", "0"]);
+  });
+
+  it("opaque: a dark colour touching the top edge is not sky", () => {
+    expect(paintIds("acrylic", [40, 20, 16, 14, 7, 3], [0])[0]).toBe("0");
+    // No light colour touches the top: masses are by size only, each at least 15%.
+    expect(paintIds("acrylic", [40, 20, 16, 14, 7, 3], [0]).slice(0, 3)).toEqual(["0", "1", "2"]);
+  });
+
+  it("opaque: a second colour under 15% is not a big mass", () => {
+    // Olive is the second biggest at 8%: after the first mass come darks, mids, lights.
+    expect(paintIds("acrylic", [5, 4, 8, 70, 6, 3].map((x) => x * 1))).toEqual(["3", "0", "1", "2", "4", "5"]);
+  });
+
+  it("keeps a tiny colour that stands out in its own step", () => {
+    const pal = [...palette, swatch(6, "#C42A2A")]; // a small red berry
+    const steps = buildSteps(regions([30, 20, 10, 20, 15, 3, 1]), pal, "acrylic");
+    expect(steps.find((s) => s.colourIds.includes("6"))!.colourIds).toEqual(["6"]);
   });
 
   it("is deterministic", () => {
@@ -124,7 +154,9 @@ describe("colourName", () => {
     ["#B9D3F0", "Pale blue"],
     ["#1F4FA8", "Deep blue"],
     ["#2E5E2A", "Deep green"],
-    ["#0E1A0C", "Dark green"],
+    ["#0E1A0C", "Dark green-grey"],
+    ["#5E6676", "Deep blue-grey"],
+    ["#14381A", "Dark green"],
     ["#9DBB3C", "Light yellow-green"],
     ["#C8962E", "Mid ochre"],
     ["#E8792A", "Mid orange"],
@@ -174,10 +206,21 @@ describe("renderLayers", () => {
     expect(scene.paths.at(-1)!.stroke).toBe("#C4553A");
   });
 
-  it("fills a reserve step with paper white", () => {
+  it("keeps reserved areas white and marked with a dashed line after their step", () => {
     const steps = buildSteps(regions([20, 20, 20, 20, 17, 3]), palette, "watercolour");
-    const scene = renderLayers(steps, regs, 2, frame);
-    const reserve = scene.paths.find((p) => p.key.startsWith("reserve:"))!;
-    expect(reserve).toMatchObject({ state: "done", fill: "#FFFFFF" });
+    const scene = renderLayers(steps, regs, 4, frame);
+    const reserve = scene.paths.filter((p) => p.key.startsWith("reserve:"));
+    expect(reserve.find((p) => p.fill !== "none")).toMatchObject({ state: "done", fill: "#FFFFFF" });
+    const mark = reserve.find((p) => p.fill === "none")!;
+    expect(mark.strokeDasharray).toBeTruthy();
+    expect(mark.stroke).not.toBe("#C4553A");
+  });
+});
+
+describe("watercolourSet", () => {
+  it("swaps white paint for water and keeps the colours", () => {
+    const set = watercolourSet(STARTER_SET);
+    expect(set.paints.map((p) => p.id)).toEqual(["water", "yellow", "red", "blue", "black"]);
+    expect(set.id).not.toBe(STARTER_SET.id);
   });
 });

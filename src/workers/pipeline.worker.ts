@@ -3,7 +3,7 @@
 // Each stage's output is cached against the settings it depends on, so moving
 // one slider only re-runs that stage and the ones after it.
 
-import { buildPalette, paintSetKey, withSwatchColours, type Swatch } from "@/lib/paint";
+import { buildPalette, paintSetKey, watercolourSet, withSwatchColours, type Swatch } from "@/lib/paint";
 import {
   clusterMeans,
   cleanRegions,
@@ -37,7 +37,7 @@ import type {
   PipelineResult,
   StageTimings,
 } from "./pipeline.protocol";
-import { buildSteps, type LayerRegion, type Step } from "@/lib/steps";
+import { buildSteps, isOpaque, type LayerRegion, type Step } from "@/lib/steps";
 
 type Cached<T> = { key: string; value: T } | null;
 
@@ -150,10 +150,13 @@ async function handle(req: PipelineRequest): Promise<PipelineResponse> {
     (ms) => (timings.sketch = ms),
   );
 
+  // Watercolour has no white paint: tints come from water and the paper.
+  const paints = isOpaque(s.medium) ? s.paintSet : watercolourSet(s.paintSet);
+  const kPalette = `${kClean}|${paintSetKey(paints)}`;
   palette = await stage(
     palette,
-    `${kClean}|${paintSetKey(s.paintSet)}`,
-    () => buildPalette(clusters, s.paintSet),
+    kPalette,
+    () => buildPalette(clusters, paints),
     (ms) => (timings.palette = ms),
   );
 
@@ -175,7 +178,6 @@ async function handle(req: PipelineRequest): Promise<PipelineResponse> {
       }),
     (ms) => (timings.outlines = ms),
   );
-  const kPalette = `${kClean}|${paintSetKey(s.paintSet)}`;
   steps = await stage(
     steps,
     `${kPalette}|${s.medium}`,

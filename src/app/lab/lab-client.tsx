@@ -219,7 +219,7 @@ export function LabClient() {
               <PalettePanel palette={result.palette} sets={sets} busy={busy} />
             </div>
             <div className="col-span-full">
-              <StepPlayer key={result.imageKey} result={result} medium={settings.medium} onMedium={(medium) => set({ medium })}
+              <StepPlayer key={`${result.imageKey}|${settings.medium}`} result={result} medium={settings.medium} onMedium={(medium) => set({ medium })}
                 paints={paintSet.paints} busy={busy} />
             </div>
           </>

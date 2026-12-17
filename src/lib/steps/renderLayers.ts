@@ -21,6 +21,8 @@ export type LayerStyle = {
   dash: string;
   pencil: string;
   pencilWidth: number;
+  /** Dashed line that keeps marking reserved (leave-white) areas after their step. */
+  reserveDash: string;
   /** Sketch lines while the sketch step is current. */
   sketchInk: string;
   sketchWidth: number;
@@ -33,6 +35,7 @@ export const DEFAULT_LAYER_STYLE: LayerStyle = {
   dash: "8 6",
   pencil: "#A79C92",
   pencilWidth: 1,
+  reserveDash: "4 4",
   sketchInk: "#2A2420",
   sketchWidth: 1.5,
   paper: "#FFFFFF",
@@ -65,6 +68,8 @@ export type LayerScene = {
  * - current step: filled, with a dashed accent outline on top (a reserve
  *   step is "filled" with paper white)
  * - future steps: thin grey pencil outline only
+ * - done reserve steps: paper white with a dashed pencil line, so the
+ *   areas to keep white stay visible while painting around them
  * While the sketch step is current, only the sketch lines are drawn.
  */
 export function renderLayers(
@@ -104,6 +109,11 @@ export function renderLayers(
       }
       // A hairline in the fill colour hides seams between neighbouring fills.
       if (r.fill) fills.push({ key, d: r.fill, state, fill: colour, stroke: colour, strokeWidth: 1 });
+      if (state === "done" && st.kind === "reserve" && r.d)
+        pencil.push({
+          key: `${key}:reserve`, d: r.d, state, fill: "none",
+          stroke: s.pencil, strokeWidth: s.pencilWidth, strokeDasharray: s.reserveDash,
+        });
       if (state === "current" && r.d)
         outline.push({
           key: `${key}:outline`, d: r.d, state, fill: "none",

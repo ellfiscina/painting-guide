@@ -29,6 +29,14 @@ const HUES: [number, number, string][] = [
 
 /** Below this OKLCh chroma a colour is a grey. */
 const GREY_CHROMA = 0.025;
+/** Below this, a cool colour is a tinted grey ("blue-grey"); warm ones read as brown. */
+const TINTED_CHROMA = 0.04;
+const COOL: Record<string, string> = {
+  blue: "blue-grey",
+  green: "green-grey",
+  "yellow-green": "green-grey",
+  violet: "violet-grey",
+};
 
 function hueWord(h: number, l: number, c: number): string {
   const hue = ((h % 360) + 360) % 360;
@@ -62,7 +70,8 @@ export function colourName(hex: string): string {
   }
   let light = LIGHTNESS[0][1];
   for (const [from, w] of LIGHTNESS) if (l >= from) light = w;
-  const hue = chroma < GREY_CHROMA || c.h === undefined ? "grey" : hueWord(c.h, l, chroma);
+  let hue = chroma < GREY_CHROMA || c.h === undefined ? "grey" : hueWord(c.h, l, chroma);
+  if (chroma < TINTED_CHROMA && COOL[hue]) hue = COOL[hue];
   const name = `${light} ${hue}`;
   return name[0].toUpperCase() + name.slice(1);
 }
