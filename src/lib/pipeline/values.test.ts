@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { valueBands } from "./values";
+import { lightnessRange, valueBands, valueMap, valueStep, VALUE_MAP_DARK } from "./values";
+import { makeImage, pixel } from "./testUtils";
 import type { Cluster } from "./types";
 
 const c = (index: number, l: number, count: number): Cluster => ({
@@ -45,5 +46,45 @@ describe("valueBands", () => {
   it("ignores empty clusters", () => {
     const v = valueBands([c(0, 0.3, 980), c(1, 0.9, 20), c(2, 0.99, 0)]);
     expect(v.map((x) => x.highlight)).toEqual([false, true, false]);
+  });
+});
+
+describe("valueMap", () => {
+  it("stretches a low-contrast image to the full scale", () => {
+    // A dim gradient: every column is dark grey, but the study still spans dark to white.
+    const img = makeImage(100, 20, (x) => {
+      const g = 30 + Math.round(x * 0.5);
+      return [g, g, g];
+    });
+    const out = valueMap(img, { blur: 0 });
+    expect(pixel(out, 2, 10)[0]).toBe(VALUE_MAP_DARK);
+    expect(pixel(out, 97, 10)[0]).toBe(255);
+    const greys = new Set<number>();
+    for (let x = 0; x < 100; x++) greys.add(pixel(out, x, 10)[0]);
+    expect(greys.size).toBe(5);
+  });
+
+  it("bands clusters on the study's scale when given its range", () => {
+    // A dark photo: every cluster is "dark" by fixed lightness.
+    const cs = [c(0, 0.1, 50), c(1, 0.2, 30), c(2, 0.3, 20)];
+    expect(valueBands(cs).map((v) => v.band)).toEqual(["dark", "dark", "dark"]);
+    const range = { lo: 0.1, hi: 0.3 };
+    expect(valueStep(0.1, range, 5)).toBe(0);
+    expect(valueStep(0.3, range, 5)).toBe(4);
+    expect(valueBands(cs, {}, range).map((v) => v.band)).toEqual(["dark", "mid", "light"]);
+  });
+
+  it("lightnessRange matches the study", () => {
+    const img = makeImage(100, 20, (x) => [30 + x, 30 + x, 30 + x]);
+    const r = lightnessRange(img, { blur: 0 });
+    expect(r.lo).toBeLessThan(r.hi);
+  });
+
+  it("gives two steps for a notan", () => {
+    const img = makeImage(40, 10, (x) => (x < 20 ? [20, 20, 20] : [240, 240, 240]));
+    const out = valueMap(img, { levels: 2 });
+    const greys = new Set<number>();
+    for (let i = 0; i < out.data.length; i += 4) greys.add(out.data[i]);
+    expect(greys.size).toBe(2);
   });
 });

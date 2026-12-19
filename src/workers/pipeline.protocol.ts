@@ -1,5 +1,6 @@
 // Messages between the pages and pipeline.worker.ts.
-import type { Cluster } from "@/lib/pipeline/types";
+import type { BlockStyle, Cluster } from "@/lib/pipeline/types";
+import type { SketchDetail } from "@/lib/pipeline/drawing";
 import { isFullCrop, type Crop } from "@/lib/pipeline/size";
 import type { SourcePixels } from "@/lib/projects/types";
 import type { ClusterValue } from "@/lib/pipeline/values";
@@ -20,12 +21,16 @@ export type PipelineSettings = {
   k: number;
   /** Kuwahara radius, 2-8. */
   radius: number;
+  /** Blur in px after the Kuwahara filter; 0 for none. */
+  blur: number;
   /** Regions below this percentage of the image are merged. */
   minAreaPercent: number;
   /** Outline simplification tolerance in px. */
   tolerance: number;
   /** Sketch shapes below this percentage of the image are merged. */
   sketchAreaPercent: number;
+  /** How much the sketch step draws. */
+  sketchDetail: SketchDetail;
   seed: number;
   /** Paints the recipes may use. */
   paintSet: PaintSet;
@@ -40,7 +45,7 @@ export type PipelineSettings = {
  * settings. Bump it whenever a change gives different regions, palette or
  * steps, so saved paintings know their steps may have been rebuilt.
  */
-export const ENGINE_VERSION = 1;
+export const ENGINE_VERSION = 2;
 
 /** Pipeline settings the user does not choose in the app (the lab can change them). */
 export const DEFAULT_PIPELINE_SETTINGS: Omit<PipelineSettings, "paintSet" | "medium" | "k" | "crop"> = {
@@ -48,14 +53,57 @@ export const DEFAULT_PIPELINE_SETTINGS: Omit<PipelineSettings, "paintSet" | "med
   palette: "kmeans",
   slicSize: 12,
   bandwidth: 0.05,
-  radius: 4,
+  radius: 3,
+  blur: 1,
   minAreaPercent: 0.25,
   tolerance: 1.5,
   sketchAreaPercent: 1,
+  sketchDetail: "detailed",
   seed: 1,
 };
 
-export const STAGES = ["load", "smooth", "quantize", "clean", "swatch", "values", "sketch", "palette", "outlines", "steps", "render"] as const;
+/**
+ * Smallest colour block, as a percentage of the image, for the app's Detail
+ * slider (k colours, 4-16). More colours also keep smaller shapes: 0.25 % at
+ * 4 colours down to MIN_BLOCK_PERCENT at 16, so a
+ * detailed result shows grass blades and the shading on a mushroom cap
+ * instead of more colours on the same big blobs.
+ */
+export function detailMinArea(k: number): number {
+  const t = Math.max(0, Math.min(1, (k - 4) / 12));
+  return Math.round(0.25 * (MIN_BLOCK_PERCENT / 0.25) ** t * 1000) / 1000;
+}
+
+/**
+ * Smallest block at the highest detail, in every style (% of the image,
+ * about 135 px of a 600 x 450 image). Smaller blocks add hundreds of
+ * regions, each two SVG paths on the step screens, without adding anything
+ * a beginner would paint.
+ */
+export const MIN_BLOCK_PERCENT = 0.05;
+
+/**
+ * Pipeline settings for a block style at a Detail level (k colours, 4-16).
+ * See BlockStyle. Poster keeps blocks half the size of the others (never
+ * below MIN_BLOCK_PERCENT), and
+ * regions use smaller superpixels as detail goes up.
+ */
+export function styleSettings(style: BlockStyle, k: number): Pick<PipelineSettings, "smoother" | "radius" | "blur" | "slicSize" | "minAreaPercent"> {
+  const minAreaPercent = detailMinArea(k);
+  switch (style) {
+    case "poster":
+      return {
+        smoother: "kuwahara", radius: 2, blur: 0, slicSize: 12,
+        minAreaPercent: Math.max(MIN_BLOCK_PERCENT, Math.round((minAreaPercent / 2) * 1000) / 1000),
+      };
+    case "regions":
+      return { smoother: "slic", radius: 3, blur: 0, slicSize: Math.round(14 - ((Math.max(4, Math.min(16, k)) - 4) / 12) * 6), minAreaPercent };
+    default:
+      return { smoother: "kuwahara", radius: 3, blur: 1, slicSize: 12, minAreaPercent };
+  }
+}
+
+export const STAGES = ["load", "smooth", "quantize", "clean", "swatch", "values", "study", "sketch", "drawing", "palette", "outlines", "steps", "render"] as const;
 export type Stage = (typeof STAGES)[number];
 
 /** Time per stage in ms; null when the stage's result was reused from cache. */
@@ -88,8 +136,11 @@ export type PipelineResult = {
   original: ArrayBuffer;
   smoothed: ArrayBuffer;
   blocks: ArrayBuffer;
+  /** Value study: five flat greys from the photo's darkest to its lightest. */
   values: ArrayBuffer;
-  /** Sketch lines as one SVG path (stroke only). */
+  /** Pencil contour drawing from the photo's edges, ink on white. */
+  drawing: ArrayBuffer;
+  /** Sketch shapes' borders as one SVG path (stroke only); the lab compares it with `drawing`. */
   sketch: string;
   sketchShapes: number;
   clusters: ClusterInfo[];

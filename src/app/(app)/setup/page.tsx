@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRef, useState } from "react";
 import { BUILT_IN_SETS, shortPaintNames, type PaintSet } from "@/lib/paint";
 import { clampCrop, isFullCrop, FULL_CROP, type Crop } from "@/lib/pipeline/size";
+import { BLOCK_STYLES, type BlockStyle } from "@/lib/pipeline/types";
 import { MEDIA, type Medium } from "@/lib/steps";
 import { PaintEditor, PaintStack } from "@/components/paints";
 import { useProjectWithPhoto } from "@/components/project";
@@ -60,7 +61,7 @@ export default function SetupPage() {
         <PipelineError busy={pipeline.busy} error={pipeline.error} />
       </section>
 
-      <aside className="flex w-[354px] shrink-0 flex-col gap-8 overflow-y-auto pt-2 portrait:w-full portrait:flex-none
+      <aside className="flex w-[354px] shrink-0 flex-col gap-5 overflow-y-auto pt-2 portrait:w-full portrait:flex-none
         phone:gap-6 phone:overflow-visible phone:pt-0 short:w-[320px] short:gap-5 short:pt-0">
         <Section label="Medium">
           <div className="grid grid-cols-2 gap-3 sm:portrait:grid-cols-4" role="radiogroup" aria-label="Medium">
@@ -78,8 +79,24 @@ export default function SetupPage() {
           </div>
         </Section>
 
-        <Section label="Detail" extra={<span className="text-[15px] font-semibold text-accent">{result && pipeline.fresh ? result.palette.length : settings.k} colours</span>}>
-          <input type="range" min={4} max={16} step={1} value={settings.k} aria-label="Number of colours"
+        <Section label="Style">
+          <div className="grid grid-cols-3 gap-2 rounded-2xl bg-line/60 p-1" role="radiogroup" aria-label="Block style">
+            {BLOCK_STYLES.map((st) => {
+              const on = (settings.style ?? "clusters") === st;
+              return (
+                <button key={st} type="button" role="radio" aria-checked={on} onClick={() => setSettings({ style: st })}
+                  className={`min-h-12 rounded-xl text-[16px] transition-colors ${
+                    on ? "bg-surface font-semibold shadow-sm" : "text-muted hover:text-ink"}`}>
+                  {STYLE[st].label}
+                </button>
+              );
+            })}
+          </div>
+          <p className="-mt-2 text-center text-[14px] text-muted">{STYLE[settings.style ?? "clusters"].hint}</p>
+        </Section>
+
+        <Section label="Detail">
+          <input type="range" min={4} max={16} step={1} value={settings.k} aria-label="Detail"
             onChange={(e) => setSettings({ k: Number(e.target.value) })}
             className="app-slider" style={{ "--fill": `${((settings.k - 4) / 12) * 100}%` } as React.CSSProperties} />
           <div className="flex justify-between text-[13px] text-muted">
@@ -127,6 +144,12 @@ export default function SetupPage() {
     </Screen>
   );
 }
+
+const STYLE: Record<BlockStyle, { label: string; hint: string }> = {
+  clusters: { label: "Clusters", hint: "Soft, rounded shapes" },
+  poster: { label: "Poster", hint: "Finer detail, crisp edges" },
+  regions: { label: "Regions", hint: "Shapes follow the edges" },
+};
 
 function Section({ label, extra, children }: { label: string; extra?: React.ReactNode; children: React.ReactNode }) {
   return (

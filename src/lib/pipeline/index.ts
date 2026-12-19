@@ -2,14 +2,28 @@
 // src/workers/pipeline.worker.ts. Images are processed at max 600 px on the
 // long edge.
 //
-//   loadImage -> kuwahara -> quantize -> cleanRegions -> valueBands -> traceOutlines
+//   loadImage -> smoothForBlocks -> quantize -> cleanRegions -> valueBands -> traceOutlines
+//   loadImage -> contourDrawing (sketch lines), smoothForBlocks -> valueMap (value study)
 
 export * from "./types";
 export { MAX_EDGE, fitToMaxEdge, FULL_CROP, MIN_CROP, clampCrop, cropRect, isFullCrop, type Crop } from "./size";
 export { createRng } from "./rng";
 export { rgbToOklab, oklabToRgb, oklabDist2 } from "./colour";
 export { loadImage, type LoadDeps } from "./load";
-export { kuwahara } from "./kuwahara";
+export { kuwahara, smoothForBlocks, BLOCK_BLUR } from "./kuwahara";
+export { gaussianBlur, blurImage } from "./blur";
+export {
+  contourDrawing,
+  contrastScale,
+  sketchDrawing,
+  renderDrawing,
+  SHAPES_DRAWING_OPTIONS,
+  SKETCH_DETAILS,
+  type SketchDetail,
+  edgeFlow,
+  DEFAULT_DRAWING_OPTIONS,
+  type DrawingOptions,
+} from "./drawing";
 export {
   quantize,
   MAX_SAMPLE,
@@ -31,6 +45,13 @@ export {
   type ValueBand,
   type ValueOptions,
   type ClusterValue,
+  valueMap,
+  lightnessRange,
+  valueStep,
+  DEFAULT_VALUE_MAP_OPTIONS,
+  type LightnessRange,
+  VALUE_MAP_DARK,
+  type ValueMapOptions,
 } from "./values";
 export {
   traceOutlines,
