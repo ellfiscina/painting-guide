@@ -15,11 +15,7 @@ export { gaussianBlur, blurImage } from "./blur";
 export {
   contourDrawing,
   contrastScale,
-  sketchDrawing,
   renderDrawing,
-  SHAPES_DRAWING_OPTIONS,
-  SKETCH_DETAILS,
-  type SketchDetail,
   edgeFlow,
   DEFAULT_DRAWING_OPTIONS,
   type DrawingOptions,

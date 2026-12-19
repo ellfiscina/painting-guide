@@ -8,8 +8,8 @@ import {
   clusterMeans,
   cleanRegions,
   lightnessRange,
-  sketchDrawing,
   kuwahara,
+  contourDrawing,
   renderDrawing,
   smoothForBlocks,
   valueMap,
@@ -188,8 +188,8 @@ async function handle(req: PipelineRequest): Promise<PipelineResponse> {
   // Pencil lines from the edges in the photo itself, for the sketch step.
   drawing = await stage(
     drawing,
-    `${imageKey}|${s.sketchDetail}`,
-    () => renderDrawing(sketchDrawing(image!.value, s.sketchDetail), image!.value.width, image!.value.height),
+    imageKey,
+    () => renderDrawing(contourDrawing(image!.value), image!.value.width, image!.value.height),
     (ms) => (timings.drawing = ms),
   );
 

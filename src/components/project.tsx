@@ -106,8 +106,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
   const pipelineSettings: PipelineSettings = useMemo(
     () => ({
       ...DEFAULT_PIPELINE_SETTINGS, ...styleSettings(settings.style ?? "clusters", settings.k), ...settings,
-      // The Studio has one sketch, the detailed one; a saved "shapes" choice is ignored.
-      sketchDetail: "detailed", paintSet,
+      paintSet,
     }),
     [settings, paintSet],
   );

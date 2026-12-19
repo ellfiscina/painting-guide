@@ -1,6 +1,5 @@
 import { gaussianBlur } from "./blur";
 import { imageToOklab } from "./colour";
-import { kuwahara } from "./kuwahara";
 import type { RgbaImage } from "./types";
 
 export type DrawingOptions = {
@@ -279,30 +278,6 @@ function keepStrokes(ink: Uint8Array, w: number, h: number, minSize: number, str
     }
     if (group.length < minSize || peak < strong) for (const p of group) ink[p] = 0;
   }
-}
-
-/** How much the sketch step draws: the main contours, or every strong edge. */
-export type SketchDetail = "shapes" | "detailed";
-export const SKETCH_DETAILS: readonly SketchDetail[] = ["shapes", "detailed"];
-
-/** Kuwahara radius applied before drawing the big shapes, so texture is gone. */
-const SHAPES_SMOOTHING = 4;
-/** Big shapes: a higher threshold and only long strokes. */
-export const SHAPES_DRAWING_OPTIONS: Partial<DrawingOptions> = {
-  threshold: 0.01,
-  minSpeck: 150,
-  lineSigma: 7,
-};
-
-/**
- * The sketch-step drawing at a level of detail: "detailed" is contourDrawing
- * on the photo; "shapes" draws on a Kuwahara-smoothed photo with a higher
- * threshold and drops short strokes, leaving the main outlines.
- */
-export function sketchDrawing(image: RgbaImage, detail: SketchDetail): Uint8Array {
-  return detail === "shapes"
-    ? contourDrawing(kuwahara(image, SHAPES_SMOOTHING), SHAPES_DRAWING_OPTIONS)
-    : contourDrawing(image);
 }
 
 /** Ink coverage as pencil lines in `colour` on white paper. */

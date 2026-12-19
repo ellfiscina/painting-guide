@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { contourDrawing, contrastScale, edgeFlow, renderDrawing, sketchDrawing } from "./drawing";
+import { contourDrawing, contrastScale, edgeFlow, renderDrawing } from "./drawing";
 import { gaussianBlur, blurImage } from "./blur";
 import { makeImage, pixel } from "./testUtils";
 
@@ -83,19 +83,6 @@ describe("contourDrawing", () => {
     const img = makeImage(w, h, (x) => (x < 30 ? [120, 120, 120] : [150, 150, 150]));
     expect(contourDrawing(img, { minScale: 1 }).every((v) => v === 0)).toBe(true);
     expect(contourDrawing(img).some((v) => v > 0)).toBe(true);
-  });
-
-  it("draws less for big shapes than for detail", () => {
-    // One big edge, plus short dark dashes (texture) on the light side.
-    const img = makeImage(80, 60, (x, y) => {
-      const dash = x > 48 && x % 10 < 2 && y % 20 < 10;
-      const g = x < 40 ? 60 : dash ? 110 : 200;
-      return [g, g, g];
-    });
-    const sum = (a: Uint8Array) => a.reduce((s, v) => s + (v > 0 ? 1 : 0), 0);
-    const shapes = sum(sketchDrawing(img, "shapes"));
-    expect(shapes).toBeGreaterThan(0);
-    expect(shapes).toBeLessThan(sum(sketchDrawing(img, "detailed")));
   });
 
   it("contrastScale only lowers the threshold for weak edges", () => {
