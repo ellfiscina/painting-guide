@@ -6,13 +6,10 @@ import { isOpaque, swatchNames, type Medium } from "@/lib/steps";
 import type { PipelineResult } from "@/workers/pipeline.protocol";
 import { useProject } from "./project";
 import { shareOrDownload } from "./share-file";
+import { THEME } from "./theme";
 
 // The app's colours (globals.css).
-const INK = "#25302A";
-const MUTED = "#5F6B63";
-const LINE = "#DCE3D8";
-const BG = "#F2F4F0";
-const SURFACE = "#FCFDFB";
+const { ink: INK, muted: MUTED, line: LINE, background: BG, surface: SURFACE } = THEME;
 
 /** "Extended · Watercolour · 8 colours": the paints, the watercolour switch and the size of the palette. */
 export function paletteSubtitle(setName: string, medium: Medium, colours: number): string {

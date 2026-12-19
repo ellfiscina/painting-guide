@@ -13,6 +13,7 @@ import { useProjectWithPhoto } from "@/components/project";
 import { useSavePalette } from "@/components/save-palette";
 import { usePinchZoom } from "@/components/use-pinch-zoom";
 import { useWakeLock } from "@/components/use-wake-lock";
+import { THEME } from "@/components/theme";
 import { ArrowLeft, Button, Fit, IconLink, PipelineError, Raster, SceneSvg, Screen, Title, Working } from "@/components/ui";
 
 type View = "photo" | "sketch" | "simplify" | "values";
@@ -33,7 +34,7 @@ const HINT: Record<View, string> = {
   values: "Light, mid and dark. Squint to compare",
 };
 /** The picked colour's outline in the app's plum; other shapes edged in ink. */
-const HIGHLIGHT = { accent: "#7D4A86", line: "#25302A" };
+const HIGHLIGHT = { accent: THEME.accent, line: THEME.ink };
 /** Colours (k) go up and down in steps of this. */
 const K_STEP = 2;
 const K_MIN = 4;
@@ -53,17 +54,24 @@ export default function StudioPage() {
   const { viewport, content } = usePinchZoom();
   /** The picture's box (moves and scales with the zoom), and where the last press started. */
   const pictureBox = useRef<HTMLDivElement>(null);
-  const pressAt = useRef<{ x: number; y: number } | null>(null);
+  const pressAt = useRef<{ x: number; y: number; box: DOMRect | null } | null>(null);
+  /** Bumped when a tap on the picture picks a colour, so its row scrolls into view. */
+  const [reveal, setReveal] = useState(0);
   const save = useSavePalette();
-  useWakeLock();
 
-  // Opening the studio saves the project on the device; later changes save themselves.
+  // Just opening a photo saves nothing. Once the person works with it (picks a
+  // colour, changes a setting or the paints, saves the palette) it goes to
+  // My paintings, and later changes save themselves. Reopened projects are
+  // already saved. The screen is kept on only from then on as well.
+  const [engaged, setEngaged] = useState(false);
+  const engage = () => setEngaged(true);
   const fresh = project?.pipeline.fresh;
   const unsaved = project?.saveState.kind === "unsaved";
   const saveProject = project?.save;
   useEffect(() => {
-    if (fresh && unsaved) saveProject?.();
-  }, [fresh, unsaved, saveProject]);
+    if (engaged && fresh && unsaved) saveProject?.();
+  }, [engaged, fresh, unsaved, saveProject]);
+  useWakeLock(engaged || project?.saveState.kind === "saved");
 
   const medium = project?.settings.medium ?? "acrylic";
   const current = project?.sets.current;
@@ -86,25 +94,31 @@ export default function StudioPage() {
   );
 
   if (!project) return null;
-  const { settings, setSettings, pipeline } = project;
+  const { settings, pipeline } = project;
+  const setSettings: typeof project.setSettings = (patch) => { engage(); project.setSettings(patch); };
   const working = pipeline.busy || !pipeline.fresh;
   const k = settings.k;
 
   // The zoom captures the pointer, so clicks land on the viewport: find the
   // point in the picture from its box. A press that moved was a pan, not a tap.
+  // The box is read when the press starts: a double-tap zooms on the second
+  // tap's release, and the click after it must still mean the same spot.
   const pick = (e: React.MouseEvent<HTMLDivElement>) => {
-    const box = pictureBox.current;
     const from = pressAt.current;
-    if (!result || !blocks || !box || (from && Math.hypot(e.clientX - from.x, e.clientY - from.y) > 8)) return;
-    const r = box.getBoundingClientRect();
-    const x = (e.clientX - r.left) / r.width;
-    const y = (e.clientY - r.top) / r.height;
+    const r = from?.box ?? pictureBox.current?.getBoundingClientRect();
+    if (!result || !blocks || !r || e.detail > 2) return;
+    if (from && Math.hypot(e.clientX - from.x, e.clientY - from.y) > 8) return;
+    const x = ((from?.x ?? e.clientX) - r.left) / r.width;
+    const y = ((from?.y ?? e.clientY) - r.top) / r.height;
     const id = swatchAt(blocks, result.width, result.height, x, y, palette);
     if (!id) return;
+    engage();
     project.select(id);
     setPoint({ x, y, id });
+    setReveal((n) => n + 1);
   };
   const choose = (id: string) => {
+    engage();
     project.select(id === selectedId ? null : id);
     setPoint(null);
   };
@@ -119,7 +133,6 @@ export default function StudioPage() {
     else picture = highlight ? <SceneSvg scene={highlight} /> : raster(result.blocks);
   }
   const marker = point && point.id === selectedId ? point : null;
-  const selectedHex = palette.find((s) => s.id === selectedId)?.hex;
 
   return (
     <>
@@ -129,8 +142,8 @@ export default function StudioPage() {
             <IconLink href="/" label="My paintings"><ArrowLeft /></IconLink>
             <Title>{project.name}</Title>
             <div className="flex-1" />
-            <PaintsChip set={project.sets.current} watercolour={!isOpaque(medium)} onClick={() => setPaintsOpen(true)} />
-            <Button size="md" onClick={save.save} disabled={!save.ready} className="phone:hidden">Save palette</Button>
+            <PaintsChip set={project.sets.current} watercolour={!isOpaque(medium)} onClick={() => { engage(); setPaintsOpen(true); }} />
+            <Button size="md" onClick={() => { engage(); save.save(); }} disabled={!save.ready} className="phone:hidden">Save palette</Button>
           </>}
           className="gap-5 portrait:flex-col phone:gap-4 short:gap-3"
           phoneScroll
@@ -141,7 +154,7 @@ export default function StudioPage() {
               {VIEWS.map((v) => (
                 <button key={v.id} type="button" role="tab" aria-selected={view === v.id}
                   onClick={() => { setView(v.id); setCropping(false); }}
-                  className={`min-h-12 rounded-full px-5 text-[16px] transition-colors phone:px-1 phone:text-[15px] short:min-h-11 short:px-3 short:text-[15px] ${
+                  className={`min-h-12 rounded-full px-5 text-[16px] transition-colors phone:px-1 phone:text-[15px] short:px-3 short:text-[15px] ${
                     view === v.id ? "bg-surface font-semibold shadow-sm" : "text-muted hover:text-ink"}`}>
                   {v.label}
                 </button>
@@ -177,16 +190,16 @@ export default function StudioPage() {
 
             <div className="relative min-h-0 flex-1 overflow-hidden rounded-2xl bg-background">
               <div ref={viewport} className="h-full w-full cursor-crosshair touch-none" onClick={pick}
-                onPointerDown={(e) => { pressAt.current = { x: e.clientX, y: e.clientY }; }}>
+                onPointerDown={(e) => { pressAt.current = { x: e.clientX, y: e.clientY, box: pictureBox.current?.getBoundingClientRect() ?? null }; }}>
                 <div ref={content} className="h-full w-full origin-top-left">
                   {result && (
                     <Fit aspect={result.width / result.height}>
                       <div ref={pictureBox} className="absolute inset-0">
                         {picture}
                         {view === "sketch" && !peek && grid > 0 && <GridLines n={grid} />}
-                        {marker && selectedHex && (
-                          <span aria-hidden className="pointer-events-none absolute h-10 w-10 -translate-x-1/2 -translate-y-1/2 rounded-full border-[3px] border-surface shadow-[0_0_0_2px_var(--color-ink),0_4px_10px_rgb(0_0_0/0.3)]"
-                            style={{ left: `${marker.x * 100}%`, top: `${marker.y * 100}%`, background: selectedHex }} />
+                        {marker && (
+                          <span aria-hidden className="pointer-events-none absolute h-7 w-7 -translate-x-1/2 -translate-y-1/2 rounded-full border-[2.5px] border-surface shadow-[0_0_0_1.5px_var(--color-ink),inset_0_0_0_1.5px_var(--color-ink)]"
+                            style={{ left: `${marker.x * 100}%`, top: `${marker.y * 100}%`, scale: "calc(1 / var(--zoom, 1))" }} />
                         )}
                       </div>
                     </Fit>
@@ -219,12 +232,12 @@ export default function StudioPage() {
             <ul className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-2.5 pb-3 phone:overflow-visible">
               {byArea.map((s) => (
                 <ColourRow key={s.id} swatch={s} name={names.get(s.id) ?? ""} share={s.count / total}
-                  open={s.id === selectedId} onToggle={() => choose(s.id)} paints={paints} short={short} />
+                  open={s.id === selectedId} reveal={s.id === selectedId ? reveal : 0} onToggle={() => choose(s.id)} paints={paints} short={short} />
               ))}
               {!result && <li className="px-3 py-6 text-[15px] text-muted">Finding the colours…</li>}
             </ul>
             <div className="hidden shrink-0 px-4 pb-4 phone:block">
-              <Button className="w-full" onClick={save.save} disabled={!save.ready}>Save palette</Button>
+              <Button className="w-full" onClick={() => { engage(); save.save(); }} disabled={!save.ready}>Save palette</Button>
             </div>
           </aside>
         </Screen>
@@ -252,8 +265,8 @@ function Segmented<T extends string | number>({ label, value, options, onChange 
     <div role="radiogroup" aria-label={label} className="flex shrink-0 rounded-full border border-line p-[3px]">
       {options.map((o) => (
         <button key={String(o.value)} type="button" role="radio" aria-checked={o.value === value} onClick={() => onChange(o.value)}
-          className={`min-h-11 whitespace-nowrap rounded-full px-4 text-[15px] font-medium transition-colors phone:px-3 ${
-            o.value === value ? "bg-accent text-white" : "hover:bg-tray"}`}>
+          className={`min-h-12 whitespace-nowrap rounded-full px-4 text-[15px] font-medium transition-colors phone:px-3 ${
+            o.value === value ? "bg-accent text-surface" : "hover:bg-tray"}`}>
           {o.label}
         </button>
       ))}
@@ -306,13 +319,18 @@ const QUALITY: Record<Swatch["recipe"]["quality"], string> = {
 };
 
 /** One colour: its swatch, name, recipe dots and share; open, the photo next to the mix and the recipe paint by paint. */
-function ColourRow({ swatch: s, name, share, open, onToggle, paints, short }: {
-  swatch: Swatch; name: string; share: number; open: boolean; onToggle: () => void;
+function ColourRow({ swatch: s, name, share, open, reveal, onToggle, paints, short }: {
+  swatch: Swatch; name: string; share: number; open: boolean; reveal: number; onToggle: () => void;
   paints: Map<string, Paint>; short: Map<string, string>;
 }) {
+  // A tap on the picture opens this row: bring it into view, recipe and all.
+  const row = useRef<HTMLLIElement>(null);
+  useEffect(() => {
+    if (reveal > 0) row.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }, [reveal]);
   const pct = share < 0.01 ? "<1%" : `${Math.round(share * 100)}%`;
   return (
-    <li className={`rounded-2xl transition-colors ${open ? "bg-accent-soft" : ""}`}>
+    <li ref={row} className={`scroll-my-2 rounded-2xl transition-colors ${open ? "bg-accent-soft" : ""}`}>
       <button type="button" onClick={onToggle} aria-expanded={open}
         className="flex min-h-[60px] w-full items-center gap-3 rounded-2xl px-2.5 py-2 text-left hover:bg-tray/60">
         <span className="h-11 w-11 shrink-0 rounded-full border border-ink/10" style={{ background: s.hex }} />

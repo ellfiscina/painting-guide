@@ -47,7 +47,7 @@ export function PaintsSheet({ sets, watercolour, onWatercolour, onClose }: {
           <span className="text-[13px] text-muted">Lighten with water, not white</span>
         </span>
         <span className={`relative h-8 w-14 shrink-0 rounded-full transition-colors ${watercolour ? "bg-accent" : "bg-line"}`} aria-hidden>
-          <span className={`absolute top-1 h-6 w-6 rounded-full bg-white shadow transition-[left] ${watercolour ? "left-7" : "left-1"}`} />
+          <span className={`absolute top-1 h-6 w-6 rounded-full bg-surface shadow transition-[left] ${watercolour ? "left-7" : "left-1"}`} />
         </span>
       </button>
     </Sheet>

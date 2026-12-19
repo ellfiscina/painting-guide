@@ -94,7 +94,7 @@ export function HomeScreenTip() {
 
 function ShareIcon() {
   return (
-    <svg width="26" height="30" viewBox="0 0 26 30" fill="none" stroke="#7D4A86" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden className="shrink-0">
+    <svg width="26" height="30" viewBox="0 0 26 30" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden className="shrink-0 text-accent">
       <path d="M13 3v16M8 8l5-5 5 5" />
       <path d="M8 13H5v14h16V13h-3" />
     </svg>
