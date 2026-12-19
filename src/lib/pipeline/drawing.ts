@@ -294,8 +294,12 @@ export const SKETCH_DETAILS: readonly SketchDetail[] = ["shapes", "detailed"];
  * clear edges.
  */
 export const SHAPES_EDGE = 200;
-/** Kuwahara radius on the shrunk photo, which flattens what texture is left. */
-const SHAPES_SMOOTHING = 3;
+/**
+ * Kuwahara radius applied after enlarging, which flattens what texture is
+ * left. Done at full size: at the small size its square windows, enlarged,
+ * leave right-angled steps that the drawing traces as boxes.
+ */
+const SHAPES_SMOOTHING = 5;
 /**
  * Big shapes: only long strokes (minSpeck is for a MAX_EDGE photo and
  * scales with the long edge), and hue counts as much as lightness, because
@@ -303,23 +307,24 @@ const SHAPES_SMOOTHING = 3;
  * orange tree on a blue sky, a green hill on grey water).
  */
 export const SHAPES_DRAWING_OPTIONS: Partial<DrawingOptions> = {
-  minSpeck: 250,
+  threshold: 0.008,
+  minSpeck: 300,
   lineSigma: 8,
   chromaWeight: 1,
 };
 
 /**
  * The sketch-step drawing at a level of detail: "detailed" is contourDrawing
- * on the photo; "shapes" shrinks the photo to about SHAPES_EDGE px, smooths
- * it, enlarges it back and draws on that, keeping only long strokes, so
+ * on the photo; "shapes" shrinks the photo to about SHAPES_EDGE px, enlarges
+ * it back, smooths it and draws on that, keeping only long strokes, so
  * the lines are the main outlines but stay thin and in place.
  */
 export function sketchDrawing(image: RgbaImage, detail: SketchDetail): Uint8Array {
   if (detail !== "shapes") return contourDrawing(image);
   const factor = Math.max(1, Math.round(Math.max(image.width, image.height) / SHAPES_EDGE));
-  const coarse = kuwahara(shrink(image, factor), SHAPES_SMOOTHING);
+  const coarse = kuwahara(enlarge(shrink(image, factor), factor, image.width, image.height), SHAPES_SMOOTHING);
   const scale = Math.max(image.width, image.height) / MAX_EDGE;
-  return contourDrawing(enlarge(coarse, factor, image.width, image.height), {
+  return contourDrawing(coarse, {
     ...SHAPES_DRAWING_OPTIONS,
     minSpeck: Math.max(DEFAULT_DRAWING_OPTIONS.minSpeck, Math.round(SHAPES_DRAWING_OPTIONS.minSpeck! * Math.min(1, scale))),
   });
