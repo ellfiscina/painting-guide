@@ -83,17 +83,19 @@ export default function UploadPage() {
       }}
     >
       <Screen bar={<Logo />} className="flex-col items-center overflow-y-auto">
-        <div className={`my-auto flex w-full max-w-[680px] flex-col items-center pb-6 ${hasSaved ? "gap-6" : "gap-8"}`}>
+        <div className={`my-auto flex w-full max-w-[680px] flex-col items-center pb-6 phone:gap-5 short:gap-4 ${hasSaved ? "gap-6" : "gap-8"}`}>
           <div className="flex flex-col items-center gap-3 text-center">
-            <h1 className={`leading-tight ${hasSaved ? "text-[36px] lg:text-[40px]" : "text-[44px] lg:text-[56px]"}`}>Paint from any photo</h1>
-            <p className="text-lg text-muted">Add a picture. Get your colours, mixes and steps.</p>
+            <h1 className={`leading-tight phone:text-[34px] short:text-[32px] ${hasSaved ? "text-[36px] lg:text-[40px]" : "text-[44px] lg:text-[56px]"}`}>Paint from any photo</h1>
+            <p className="text-lg text-muted phone:text-base">Add a picture. Get your colours, mixes and steps.</p>
           </div>
 
-          <div className={`flex ${hasSaved ? "h-[200px] gap-4" : "h-[300px] gap-5"} w-full flex-col items-center justify-center rounded-[28px] border-2 border-dashed transition-colors ${
+          <div className={`flex ${hasSaved ? "h-[200px] gap-4" : "h-[300px] gap-5"} w-full shrink-0 flex-col items-center justify-center rounded-[28px] border-2 border-dashed transition-colors
+            phone:h-auto phone:gap-4 phone:rounded-[22px] phone:px-4 phone:py-6 short:h-auto short:gap-3 short:py-5 ${
             over ? "border-accent bg-accent-soft" : "border-line bg-surface"}`}>
             <ImageIcon />
-            <p className="text-xl font-semibold">Drop a photo here</p>
-            <div className="flex gap-3">
+            {/* Phones have nothing to drag a photo from. */}
+            <p className="text-xl font-semibold phone:hidden">Drop a photo here</p>
+            <div className="flex gap-3 phone:w-full phone:flex-col-reverse">
               <Button onClick={() => camera.current?.click()}>Take photo</Button>
               <Button variant="primary" onClick={() => choose.current?.click()}>Choose photo</Button>
             </div>
@@ -101,12 +103,12 @@ export default function UploadPage() {
             <input ref={camera} type="file" accept="image/*" capture="environment" className="sr-only" tabIndex={-1} onChange={picked} />
           </div>
 
-          <div className="flex items-center gap-3.5">
-            <span className="pr-1 text-[15px] text-muted">Or try one</span>
+          <div className="flex items-center gap-3.5 phone:flex-wrap phone:justify-center phone:gap-2.5">
+            <span className="pr-1 text-[15px] text-muted phone:basis-full phone:pr-0 phone:text-center">Or try one</span>
             {EXAMPLES.map((ex) => (
               <button key={ex.file} type="button" onClick={() => openExample(ex.file)} aria-label={ex.label}
                 disabled={loading !== null}
-                className={`relative h-[88px] w-[132px] overflow-hidden rounded-2xl transition hover:ring-2 hover:ring-accent ${
+                className={`relative h-[88px] w-[132px] overflow-hidden rounded-2xl transition hover:ring-2 hover:ring-accent phone:h-[72px] phone:w-[104px] short:h-[64px] short:w-[96px] ${
                   loading === ex.file ? "ring-2 ring-accent" : ""}`}>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={`/samples/thumbs/${ex.file}`} alt="" className="h-full w-full object-cover" />

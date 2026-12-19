@@ -44,11 +44,15 @@ export default function PalettePage() {
         <IconLink href="/setup" label="Back"><ArrowLeft /></IconLink>
         <Title>Your palette</Title>
         <div className="flex-1" />
-        <Button size="md" onClick={save.save} disabled={!save.ready}>Save palette</Button>
+        <Button size="md" onClick={save.save} disabled={!save.ready} className="phone:px-4">
+          <span>Save<span className="phone:hidden"> palette</span></span>
+        </Button>
       </>}
-      className="gap-10 portrait:flex-col portrait:gap-6"
+      className="gap-10 portrait:flex-col portrait:gap-6 short:gap-6"
+      phoneScroll
     >
-      <section className="relative flex min-h-0 min-w-0 flex-1 rounded-[28px] bg-surface p-[30px]">
+      <section className="relative flex min-h-0 min-w-0 flex-1 rounded-[28px] bg-surface p-[30px]
+        phone:h-[48dvh] phone:flex-none phone:rounded-[22px] phone:p-3 short:rounded-[22px] short:p-3">
         {result && scene ? (
           <Fit aspect={result.width / result.height}>
             <SceneSvg scene={scene} className="cursor-pointer rounded-2xl"
@@ -62,16 +66,19 @@ export default function PalettePage() {
         <PipelineError busy={project.pipeline.busy} error={project.pipeline.error} />
       </section>
 
-      <aside className="flex w-[434px] shrink-0 flex-col gap-7 portrait:w-full portrait:flex-none">
-        <ul className={`grid min-h-0 overflow-y-auto px-1 pt-1 portrait:grid-cols-8 ${many ? "grid-cols-5 gap-x-3 gap-y-3" : "grid-cols-4 gap-x-6 gap-y-5"}`} aria-label="Colours">
+      <aside className="flex w-[434px] shrink-0 flex-col gap-7 portrait:w-full portrait:flex-none
+        phone:gap-5 short:w-[360px] short:gap-4 short:overflow-y-auto"
+        style={{ "--swatch": `${size}px` } as React.CSSProperties}>
+        <ul className={`grid min-h-0 overflow-y-auto px-1 pt-1 sm:portrait:grid-cols-8 phone:grid-cols-4 phone:gap-x-2 phone:gap-y-4 phone:overflow-visible short:shrink-0 short:overflow-visible short:[--swatch:52px] ${
+          many ? "grid-cols-5 gap-x-3 gap-y-3" : "grid-cols-4 gap-x-6 gap-y-5"}`} aria-label="Colours">
           {palette.map((s) => {
             const on = s.id === selectedId;
             return (
               <li key={s.id}>
                 <button type="button" onClick={() => project.select(on ? null : s.id)} aria-pressed={on}
                   className="flex w-full flex-col items-center gap-2.5">
-                  <span className={`relative rounded-full border border-ink/10 transition-shadow ${on ? "ring-4 ring-accent" : ""}`}
-                    style={{ width: size, height: size, background: s.hex }}>
+                  <span className={`relative size-(--swatch) rounded-full border border-ink/10 transition-shadow ${on ? "ring-4 ring-accent" : ""}`}
+                    style={{ background: s.hex }}>
                     {s.recipe.quality === "cannot-match" && <Warn className="absolute -right-1 -top-1" />}
                   </span>
                   <span className={`line-clamp-2 text-center text-[13px] leading-tight ${on ? "font-semibold text-ink" : "text-muted"}`}>
@@ -84,15 +91,15 @@ export default function PalettePage() {
         </ul>
 
         {!swatch && palette.length > 0 && (
-          <div className="flex shrink-0 items-center gap-4 rounded-[28px] bg-surface p-7 text-[17px] text-muted">
+          <div className="flex shrink-0 items-center gap-4 rounded-[28px] bg-surface p-7 text-[17px] text-muted phone:rounded-[22px] phone:p-5 short:rounded-[22px] short:p-4">
             <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full border-2 border-dashed border-line text-xl" aria-hidden>☝</span>
             Tap a colour to see its mix
           </div>
         )}
 
         {swatch && (
-          <div className="flex shrink-0 flex-col gap-5 rounded-[28px] bg-surface p-7">
-            <h2 className="text-[30px] leading-tight">{names.get(swatch.id)}</h2>
+          <div className="flex shrink-0 flex-col gap-5 rounded-[28px] bg-surface p-7 phone:gap-4 phone:rounded-[22px] phone:p-5 short:gap-3 short:rounded-[22px] short:p-4">
+            <h2 className="text-[30px] leading-tight phone:text-[24px] short:text-[24px]">{names.get(swatch.id)}</h2>
             <RecipeEquation recipe={swatch.recipe} paints={paints} names={short} />
             <p className="flex items-center gap-2 text-[15px] text-muted">
               {swatch.recipe.quality === "cannot-match" && <Warn />}
@@ -106,7 +113,8 @@ export default function PalettePage() {
 
         <div className="flex-1" />
         <Link href="/paint"
-          className="flex min-h-14 shrink-0 items-center justify-center gap-2 rounded-full bg-accent text-[17px] font-medium text-surface hover:brightness-95">
+          className="flex min-h-14 shrink-0 items-center justify-center gap-2 rounded-full bg-accent text-[17px] font-medium text-surface shadow-ink/20 hover:brightness-95
+            phone:sticky phone:bottom-4 phone:shadow-lg short:sticky short:bottom-0 short:shadow-lg">
           Start painting <ArrowRight />
         </Link>
       </aside>

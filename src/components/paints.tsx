@@ -141,7 +141,7 @@ export function PaintLegend({ paints }: { paints: Paint[] }) {
 export function PaintEditor({ set, edit }: { set: PaintSet; edit: (u: (s: PaintSet) => PaintSet) => void }) {
   return (
     <div className="flex flex-col gap-2">
-      <ul className="grid grid-cols-2 gap-2 xl:grid-cols-3">
+      <ul className="grid grid-cols-2 gap-2 xl:grid-cols-3 phone:grid-cols-1">
         {set.paints.map((p) => (
           <li key={p.id} className="flex items-center gap-2">
             <input type="color" value={p.hex.toLowerCase()} aria-label={`${p.name} colour`}
@@ -149,7 +149,7 @@ export function PaintEditor({ set, edit }: { set: PaintSet; edit: (u: (s: PaintS
               className="h-12 w-12 shrink-0 cursor-pointer rounded-lg border border-line bg-transparent" />
             <input type="text" value={p.name} aria-label="Paint name"
               onChange={(e) => edit((s) => renamePaint(s, p.id, e.target.value))}
-              className="min-h-12 min-w-0 flex-1 rounded-lg border border-line bg-background px-3 text-sm" />
+              className="min-h-12 min-w-0 flex-1 rounded-lg border border-line bg-background px-3 text-base sm:text-sm" />
             <button type="button" aria-label={`Remove ${p.name}`}
               onClick={() => edit((s) => removePaint(s, p.id))}
               className="h-12 w-12 shrink-0 rounded-lg border border-line text-lg">×</button>
@@ -186,10 +186,12 @@ export function RecipeEquation({ recipe, paints, names, size = "lg" }: {
   if (recipe.parts.length === 0) return null;
   // Many parts: smaller, overlapping dots, so the sum still fits on one line.
   const parts = recipe.parts.reduce((n, p) => n + (p.amount >= 1 ? p.amount : 0), 0);
-  const s = size === "lg" && parts > 6 ? { ...base, dot: 24, overlap: -6, gap: "gap-2" } : base;
+  const many = { lg: { dot: 24, overlap: -6, gap: "gap-2" }, sm: { dot: 16, overlap: -5, gap: "gap-1.5" } };
+  const s = parts > 6 ? { ...base, ...many[size] } : base;
   const plus = <span className={`${s.text} leading-none text-muted`} aria-hidden>+</span>;
   return (
-    <div className={`flex flex-nowrap items-center ${s.gap}`}>
+    // Wraps only where even that is too wide (a phone).
+    <div className={`flex flex-wrap items-center gap-y-1.5 ${s.gap}`}>
       {recipe.parts.map((part, i) => {
         const p = paints.get(part.paintId) ?? (part.paintId === WATER.id ? WATER : undefined);
         const water = part.paintId === WATER.id;
