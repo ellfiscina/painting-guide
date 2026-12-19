@@ -1,7 +1,9 @@
 import { converter, differenceCiede2000 } from "culori";
 import { beforeEach, describe, expect, it } from "vitest";
 import {
+  BUILT_IN_SETS,
   EXTENDED_SET,
+  HIMI_GOUACHE_SET,
   STARTER_SET,
   addPaint,
   buildPalette,
@@ -10,6 +12,7 @@ import {
   createCustomSet,
   parsePaintSet,
   findRecipe,
+  isValidHex,
   mixParts,
   mixColour,
   mixXyz,
@@ -32,6 +35,23 @@ const de = differenceCiede2000();
 const paint = (id: string) => STARTER_SET.paints.find((p) => p.id === id)!;
 
 beforeEach(() => clearRecipeCache());
+
+
+/** The starter set plus earths and a green: a 12-paint set that contains STARTER_SET. */
+const STUDENT_SET: PaintSet = {
+  id: "student",
+  name: "Student set",
+  paints: [
+    ...STARTER_SET.paints,
+    { id: "lemon", name: "Lemon yellow", hex: "#F2E52E", pigment: "PY3" },
+    { id: "ochre", name: "Yellow ochre", hex: "#C99A3B", pigment: "PY42" },
+    { id: "crimson", name: "Alizarin crimson", hex: "#8E1C2C", pigment: "PR83" },
+    { id: "sienna", name: "Burnt sienna", hex: "#8A4A2B", pigment: "PBr7" },
+    { id: "umber", name: "Burnt umber", hex: "#4E3427", pigment: "PBr7" },
+    { id: "phthalo-green", name: "Phthalo green", hex: "#0B5D4A", pigment: "PG7" },
+    { id: "cerulean", name: "Cerulean blue", hex: "#2A7FBF", pigment: "PB36" },
+  ],
+};
 
 describe("mixParts", () => {
   it("white + blue is a lighter blue", () => {
@@ -124,9 +144,9 @@ describe("findRecipe", () => {
   });
 
   it("is deterministic", () => {
-    const a = findRecipe("#5E7A8C", EXTENDED_SET);
+    const a = findRecipe("#5E7A8C", STUDENT_SET);
     clearRecipeCache();
-    const b = findRecipe("#5E7A8C", EXTENDED_SET);
+    const b = findRecipe("#5E7A8C", STUDENT_SET);
     expect(b).toEqual(a);
   });
 
@@ -137,7 +157,7 @@ describe("findRecipe", () => {
 
   it("cuts big sets to white, the darkest paint and close hues", () => {
     const t = rgbToOklab(60, 120, 60);
-    const kept = usefulPaints(EXTENDED_SET.paints, t, 6).map((p) => p.id);
+    const kept = usefulPaints(STUDENT_SET.paints, t, 6).map((p) => p.id);
     expect(kept).toHaveLength(6);
     expect(kept).toContain("white");
     expect(kept).toContain("black");
@@ -146,20 +166,20 @@ describe("findRecipe", () => {
 
   it("searches a 12-paint set in full, with one table shared by all targets", () => {
     const targets = ["#777582", "#B8B0A0", "#D9D2C0", "#5E7A8C", "#C79A86", "#2F3B22"];
-    for (const hex of targets) findRecipe(hex, EXTENDED_SET);
+    for (const hex of targets) findRecipe(hex, STUDENT_SET);
     expect(recipeCacheSize().tables).toBe(1);
     // A grey the old cut-down search matched at ΔE 7.5.
-    expect(findRecipe("#777582", EXTENDED_SET).quality).toBe("good");
+    expect(findRecipe("#777582", STUDENT_SET).quality).toBe("good");
   });
 
   it("never does much worse with more paints", () => {
-    // EXTENDED_SET contains STARTER_SET, so a full search can only gain
+    // STUDENT_SET contains STARTER_SET, so a full search can only gain
     // (up to the 2 ΔE it may give away for a simpler recipe).
     for (let i = 0; i < 30; i++) {
       const c = converter("rgb")(`hsl(${(i * 47) % 360}, ${10 + (i % 5) * 15}%, ${20 + (i % 7) * 11}%)`)!;
       const to = (v: number) => Math.round(v * 255).toString(16).padStart(2, "0");
       const hex = `#${to(c.r)}${to(c.g)}${to(c.b)}`;
-      expect(findRecipe(hex, EXTENDED_SET).deltaE).toBeLessThanOrEqual(findRecipe(hex, STARTER_SET).deltaE + 2.01);
+      expect(findRecipe(hex, STUDENT_SET).deltaE).toBeLessThanOrEqual(findRecipe(hex, STARTER_SET).deltaE + 2.01);
     }
   });
 
@@ -242,7 +262,7 @@ describe("custom paint sets", () => {
 
 describe("recipe words", () => {
   it("uses the last word of each paint name, or the full name when two clash", () => {
-    const names = shortPaintNames(EXTENDED_SET.paints);
+    const names = shortPaintNames(STUDENT_SET.paints);
     expect(names.get("yellow")).toBe("primary yellow");
     expect(names.get("ochre")).toBe("ochre");
     expect(names.get("white")).toBe("white");
@@ -258,5 +278,34 @@ describe("recipe words", () => {
       names,
     );
     expect(text).toBe("2 yellow · 1 blue · touch of red");
+  });
+});
+
+describe("built-in sets", () => {
+  it("have unique ids, valid colours, a white and a black", () => {
+    for (const set of BUILT_IN_SETS) {
+      const ids = set.paints.map((p) => p.id);
+      expect(new Set(ids).size).toBe(ids.length);
+      for (const p of set.paints) expect(isValidHex(p.hex)).toBe(true);
+      expect(ids).toContain("white");
+      expect(ids).toContain("black");
+    }
+  });
+
+  it("give every paint its own short name", () => {
+    for (const set of [EXTENDED_SET, HIMI_GOUACHE_SET]) {
+      const short = shortPaintNames(set.paints);
+      const names = set.paints.map((p) => short.get(p.id));
+      expect(new Set(names).size).toBe(names.length);
+    }
+    expect(shortPaintNames(EXTENDED_SET.paints).get("naphthol-red")).toBe("red");
+  });
+
+  it("mix greens and greys from the 17 gouache paints", () => {
+    for (const hex of ["#557239", "#83A775", "#777582", "#D8D5C9"]) {
+      const r = findRecipe(hex, HIMI_GOUACHE_SET);
+      expect(r.quality).not.toBe("cannot-match");
+      expect(r.parts.length).toBeGreaterThan(0);
+    }
   });
 });

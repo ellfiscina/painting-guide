@@ -6,14 +6,15 @@ import { isOpaque, swatchNames, type Medium } from "@/lib/steps";
 import type { PipelineResult } from "@/workers/pipeline.protocol";
 import { useProject } from "./project";
 import { shareOrDownload } from "./share-file";
+import { THEME } from "./theme";
 
-const INK = "#2A2420";
-const MUTED = "#7A6F66";
-const LINE = "#E3DACD";
-const BG = "#F5F0E8";
-const SURFACE = "#FFFDF9";
+// The app's colours (globals.css).
+const { ink: INK, muted: MUTED, line: LINE, background: BG, surface: SURFACE } = THEME;
 
-const MEDIUM_LABEL: Record<Medium, string> = { acrylic: "Acrylic", oil: "Oil", gouache: "Gouache", watercolour: "Watercolour" };
+/** "Extended · Watercolour · 8 colours": the paints, the watercolour switch and the size of the palette. */
+export function paletteSubtitle(setName: string, medium: Medium, colours: number): string {
+  return [setName, ...(isOpaque(medium) ? [] : ["Watercolour"]), `${colours} colours`].join(" · ");
+}
 
 function fontFamily(variable: string, fallback: string): string {
   const v = getComputedStyle(document.documentElement).getPropertyValue(variable).trim();
@@ -59,7 +60,7 @@ export async function drawPaletteCard(result: PipelineResult, set: PaintSet, med
   ctx.fillText("My palette", pad, pad + 56);
   ctx.fillStyle = MUTED;
   ctx.font = `400 26px ${ui}`;
-  ctx.fillText(`${MEDIUM_LABEL[medium]} · ${set.name} · ${result.palette.length} colours`, pad, pad + 104);
+  ctx.fillText(paletteSubtitle(set.name, medium, result.palette.length), pad, pad + 104);
   const thumb = document.createElement("canvas");
   thumb.width = result.width;
   thumb.height = result.height;

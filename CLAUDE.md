@@ -1,5 +1,5 @@
 # Paint Guide
-A web app that helps beginners paint from a reference photo. The user uploads a photo and picks a medium. The app simplifies the photo into flat colour blocks, builds a palette with mixing recipes, and guides them step by step: sketch first, then one colour layer per step.
+A web app that helps beginners paint from a reference photo. The user adds a photo and lands in the Studio: one screen with four views of the picture (Photo with crop, Sketch with big shapes or details and an optional grid, Simplify as Clusters/Poster/Regions, Values in 2/3/5 greys) beside its colours, each with a mixing recipe. Tapping the picture finds its colour. Paint sets (Starter, Extended, HIMI gouache, custom) and a Watercolour switch (water instead of white) live in the header. src/lib/steps still exists for /lab only.
 
 ## Hard rules
 - No LLMs, AI APIs or ML models for image analysis. Classic algorithms only.
@@ -11,7 +11,7 @@ A web app that helps beginners paint from a reference photo. The user uploads a 
 ## Design
 - Primary device: tablet landscape (1194x834). Also tablet portrait, desktop and phones (upright 390x844 and sideways 844x390). Layout variants in globals.css: `phone:` (under 640 px wide: screens stack and scroll, paint screen stays fixed) and `short:` (under 540 px tall: side by side, tighter).
 - Touch targets at least 48 px. Minimal text; prefer visual cues.
-- Colours: background #F5F0E8, surface #FFFDF9, ink #2A2420, muted #7A6F66, line #E3DACD, accent #C4553A, accent soft #F3DDD4.
+- Colours (Sage & plum): background #F2F4F0, surface #FCFDFB, ink #25302A, muted #5F6B63, line #DCE3D8, tray #E3EADF, accent plum #7D4A86, accent soft #EEDFF0, sage #9DB396.
 - Fonts: Fraunces SemiBold for headings, DM Sans for UI (via next/font).
 - Figma: https://www.figma.com/design/m99FuJWvoeqhuS2K0uh1ch
 

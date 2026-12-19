@@ -16,13 +16,13 @@ const dmSans = DM_Sans({
 
 export const metadata: Metadata = {
   title: "Paint Guide",
-  description: "Paint from a reference photo, one colour layer at a time.",
+  description: "Paint from a reference photo: the sketch, the colours and how to mix them.",
   // Added to the iPad home screen, it opens full screen like an app.
   appleWebApp: { capable: true, title: "Paint Guide", statusBarStyle: "default" },
   icons: { apple: "/icons/apple-touch-icon.png" },
 };
 
-export const viewport: Viewport = { themeColor: "#F5F0E8" };
+export const viewport: Viewport = { themeColor: "#F2F4F0" };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (

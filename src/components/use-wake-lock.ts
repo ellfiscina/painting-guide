@@ -3,13 +3,13 @@
 import { useEffect } from "react";
 
 /**
- * Keeps the screen on while the component is mounted (Screen Wake Lock
+ * Keeps the screen on while the component is mounted and `on` (Screen Wake Lock
  * API). The lock is dropped when the page is hidden, so it is asked for
  * again when the page comes back. Does nothing where unsupported.
  */
-export function useWakeLock() {
+export function useWakeLock(on = true) {
   useEffect(() => {
-    if (!("wakeLock" in navigator)) return;
+    if (!on || !("wakeLock" in navigator)) return;
     let lock: WakeLockSentinel | null = null;
     let live = true;
     const request = async () => {
@@ -29,5 +29,5 @@ export function useWakeLock() {
       document.removeEventListener("visibilitychange", request);
       lock?.release().catch(() => {});
     };
-  }, []);
+  }, [on]);
 }

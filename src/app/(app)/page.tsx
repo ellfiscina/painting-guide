@@ -30,7 +30,7 @@ export default function UploadPage() {
       return;
     }
     openPhoto(file, file.name, `file:${file.name}:${file.size}:${file.lastModified}`);
-    router.push("/setup");
+    router.push("/studio");
   };
 
   const openExample = async (name: string) => {
@@ -40,7 +40,7 @@ export default function UploadPage() {
       const res = await fetch(`/samples/${name}`);
       if (!res.ok) throw new Error();
       openPhoto(await res.blob(), name, `sample:${name}`);
-      router.push("/setup");
+      router.push("/studio");
     } catch {
       setError("Couldn't load that photo. Try again.");
       setLoading(null);
@@ -51,7 +51,7 @@ export default function UploadPage() {
     setOpening(id);
     setError(null);
     if (await openSaved(id)) {
-      router.push("/paint");
+      router.push("/studio");
     } else {
       setError("Couldn't open that painting.");
       setOpening(null);
@@ -86,7 +86,7 @@ export default function UploadPage() {
         <div className={`my-auto flex w-full max-w-[680px] flex-col items-center pb-6 phone:gap-5 short:gap-4 ${hasSaved ? "gap-6" : "gap-8"}`}>
           <div className="flex flex-col items-center gap-3 text-center">
             <h1 className={`leading-tight phone:text-[34px] short:text-[32px] ${hasSaved ? "text-[36px] lg:text-[40px]" : "text-[44px] lg:text-[56px]"}`}>Paint from any photo</h1>
-            <p className="text-lg text-muted phone:text-base">Add a picture. Get your colours, mixes and steps.</p>
+            <p className="text-lg text-muted phone:text-base">Add a picture. Get the sketch, the colours and how to mix them.</p>
           </div>
 
           <div className={`flex ${hasSaved ? "h-[200px] gap-4" : "h-[300px] gap-5"} w-full shrink-0 flex-col items-center justify-center rounded-[28px] border-2 border-dashed transition-colors
@@ -138,9 +138,9 @@ export default function UploadPage() {
 function ImageIcon() {
   return (
     <svg width="76" height="62" viewBox="0 0 76 62" aria-hidden>
-      <rect width="76" height="62" rx="12" fill="#F3DDD4" />
-      <circle cx="56" cy="20" r="6.5" fill="#C4553A" />
-      <path d="M4 61 L26 34 L38 47 L46 39 L72 61 Z" fill="#C4553A" stroke="#2A2420" strokeWidth="1.5" strokeLinejoin="round" />
+      <rect width="76" height="62" rx="12" fill="#EEDFF0" />
+      <circle cx="56" cy="20" r="6.5" fill="#7D4A86" />
+      <path d="M4 61 L26 34 L38 47 L46 39 L72 61 Z" fill="#9DB396" stroke="#25302A" strokeWidth="1.5" strokeLinejoin="round" />
     </svg>
   );
 }
