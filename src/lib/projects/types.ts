@@ -5,7 +5,6 @@
 import type { PaintSet } from "@/lib/paint";
 import type { Crop } from "@/lib/pipeline/size";
 import type { BlockStyle } from "@/lib/pipeline/types";
-import type { SketchDetail } from "@/lib/pipeline/drawing";
 import type { Medium, StepMark, StepRename } from "@/lib/steps";
 
 /**
@@ -13,7 +12,7 @@ import type { Medium, StepMark, StepRename } from "@/lib/steps";
  * `style` and `sketch` are missing in projects saved before they existed:
  * those are clusters and the detailed sketch.
  */
-export type ProjectSettings = { k: number; medium: Medium; crop: Crop; style?: BlockStyle; sketch?: SketchDetail };
+export type ProjectSettings = { k: number; medium: Medium; crop: Crop; style?: BlockStyle };
 
 /** An encoded image, such as a JPEG. */
 export type StoredFile = { type: string; bytes: ArrayBuffer };

@@ -3,7 +3,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { shortPaintNames, swatchAt, watercolourSet, WATER, type Paint, type Swatch } from "@/lib/paint";
 import { BLOCK_STYLES, type BlockStyle } from "@/lib/pipeline/types";
-import type { SketchDetail } from "@/lib/pipeline/drawing";
 import { highlightLayers, isOpaque, swatchNames } from "@/lib/steps";
 import { PaintDot, RecipeDots } from "@/components/paints";
 import { PaintsSheet, PaintsChip } from "@/components/paints-sheet";
@@ -16,22 +15,19 @@ import { useWakeLock } from "@/components/use-wake-lock";
 import { THEME } from "@/components/theme";
 import { ArrowLeft, Button, Fit, IconLink, PipelineError, Raster, SceneSvg, Screen, Title, Working } from "@/components/ui";
 
-type View = "photo" | "sketch" | "simplify" | "values";
+type View = "photo" | "sketch" | "simplify";
 type Grid = 0 | 3 | 4;
-type Levels = 2 | 3 | 5;
 
 const VIEWS: { id: View; label: string }[] = [
   { id: "photo", label: "Photo" },
   { id: "sketch", label: "Sketch" },
   { id: "simplify", label: "Simplify" },
-  { id: "values", label: "Values" },
 ];
 const STYLE_LABEL: Record<BlockStyle, string> = { clusters: "Clusters", poster: "Poster", regions: "Regions" };
 const HINT: Record<View, string> = {
   photo: "Tap the picture to find a colour",
-  sketch: "Draw the big shapes first, lightly",
+  sketch: "Draw the main lines first, lightly",
   simplify: "Flat colour shapes, like a first layer",
-  values: "Light, mid and dark. Squint to compare",
 };
 /** The picked colour's outline in the app's plum; other shapes edged in ink. */
 const HIGHLIGHT = { accent: THEME.accent, line: THEME.ink };
@@ -45,7 +41,6 @@ export default function StudioPage() {
   const result = project?.pipeline.result ?? null;
   const [view, setView] = useState<View>("simplify");
   const [grid, setGrid] = useState<Grid>(0);
-  const [levels, setLevels] = useState<Levels>(3);
   const [cropping, setCropping] = useState(false);
   const [peek, setPeek] = useState(false);
   const [paintsOpen, setPaintsOpen] = useState(false);
@@ -129,7 +124,6 @@ export default function StudioPage() {
     if (peek) picture = raster(result.original);
     else if (view === "photo") picture = raster(result.original);
     else if (view === "sketch") picture = raster(result.drawing);
-    else if (view === "values") picture = raster(levels === 2 ? result.values2 : levels === 3 ? result.values3 : result.values);
     else picture = highlight ? <SceneSvg scene={highlight} /> : raster(result.blocks);
   }
   const marker = point && point.id === selectedId ? point : null;
@@ -150,7 +144,7 @@ export default function StudioPage() {
         >
           <section className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 rounded-[24px] border border-line bg-surface p-3.5
             phone:h-[64dvh] phone:flex-none phone:rounded-[20px] phone:p-2.5 short:gap-2 short:rounded-[20px] short:p-2.5">
-            <div role="tablist" aria-label="View" className="grid shrink-0 grid-cols-4 rounded-full bg-tray p-1 sm:self-start">
+            <div role="tablist" aria-label="View" className="grid shrink-0 grid-cols-3 rounded-full bg-tray p-1 sm:self-start">
               {VIEWS.map((v) => (
                 <button key={v.id} type="button" role="tab" aria-selected={view === v.id}
                   onClick={() => { setView(v.id); setCropping(false); }}
@@ -167,23 +161,15 @@ export default function StudioPage() {
                   options={[{ value: "off", label: "Whole photo" }, { value: "on", label: "Crop" }]}
                   onChange={(v) => setCropping(v === "on")} />
               )}
-              {view === "sketch" && <>
-                <Segmented label="Sketch detail" value={settings.sketch ?? "detailed"}
-                  options={[{ value: "shapes", label: "Big shapes" }, { value: "detailed", label: "Details" }]}
-                  onChange={(sketch: SketchDetail) => setSettings({ sketch })} />
+              {view === "sketch" && (
                 <Segmented label="Grid" value={grid}
                   options={[{ value: 0, label: "No grid" }, { value: 3, label: "3×3" }, { value: 4, label: "4×4" }]}
                   onChange={setGrid} />
-              </>}
+              )}
               {view === "simplify" && (
                 <Segmented label="Style" value={settings.style ?? "clusters"}
                   options={BLOCK_STYLES.map((st) => ({ value: st, label: STYLE_LABEL[st] }))}
                   onChange={(style: BlockStyle) => setSettings({ style })} />
-              )}
-              {view === "values" && (
-                <Segmented label="Greys" value={levels}
-                  options={([2, 3, 5] as const).map((n) => ({ value: n, label: `${n} greys` }))}
-                  onChange={setLevels} />
               )}
               <p className="ml-auto text-right text-[14px] text-muted phone:hidden short:hidden">{HINT[view]}</p>
             </div>

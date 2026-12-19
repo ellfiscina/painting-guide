@@ -1,6 +1,5 @@
 // Messages between the pages and pipeline.worker.ts.
 import type { BlockStyle, Cluster } from "@/lib/pipeline/types";
-import type { SketchDetail } from "@/lib/pipeline/drawing";
 import { isFullCrop, type Crop } from "@/lib/pipeline/size";
 import type { SourcePixels } from "@/lib/projects/types";
 import type { ClusterValue } from "@/lib/pipeline/values";
@@ -29,8 +28,6 @@ export type PipelineSettings = {
   tolerance: number;
   /** Sketch shapes below this percentage of the image are merged. */
   sketchAreaPercent: number;
-  /** How much the sketch step draws. */
-  sketchDetail: SketchDetail;
   seed: number;
   /** Paints the recipes may use. */
   paintSet: PaintSet;
@@ -58,7 +55,6 @@ export const DEFAULT_PIPELINE_SETTINGS: Omit<PipelineSettings, "paintSet" | "med
   minAreaPercent: 0.25,
   tolerance: 1.5,
   sketchAreaPercent: 1,
-  sketchDetail: "detailed",
   seed: 1,
 };
 
@@ -138,9 +134,6 @@ export type PipelineResult = {
   blocks: ArrayBuffer;
   /** Value study: five flat greys from the photo's darkest to its lightest. */
   values: ArrayBuffer;
-  /** The same study in two greys (light and dark, a notan) and in three. */
-  values2: ArrayBuffer;
-  values3: ArrayBuffer;
   /** Pencil contour drawing from the photo's edges, ink on white. */
   drawing: ArrayBuffer;
   /** Sketch shapes' borders as one SVG path (stroke only); the lab compares it with `drawing`. */

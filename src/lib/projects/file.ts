@@ -5,7 +5,6 @@
 import { parsePaintSet } from "@/lib/paint/paints";
 import { clampCrop, type Crop } from "@/lib/pipeline/size";
 import { BLOCK_STYLES, type BlockStyle, type Oklab } from "@/lib/pipeline/types";
-import { SKETCH_DETAILS, type SketchDetail } from "@/lib/pipeline/drawing";
 import { MEDIA, type StepMark, type StepRename } from "@/lib/steps";
 import type { ProjectMeta, SavedProject, StoredFile } from "./types";
 
@@ -63,7 +62,6 @@ export function projectFromFile(text: string, id: string): SavedProject | null {
     settings: {
       k: s.k, medium: s.medium as ProjectMeta["settings"]["medium"], crop: clampCrop(s.crop),
       ...((BLOCK_STYLES as readonly unknown[]).includes(s.style) ? { style: s.style as BlockStyle } : {}),
-      ...((SKETCH_DETAILS as readonly unknown[]).includes(s.sketch) ? { sketch: s.sketch as SketchDetail } : {}),
     },
     paintSet,
     step: Math.max(0, m.step as number),
