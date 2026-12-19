@@ -12,12 +12,14 @@ export { rgbToOklab, oklabToRgb, oklabDist2 } from "./colour";
 export { loadImage, type LoadDeps } from "./load";
 export { kuwahara, smoothForBlocks, BLOCK_BLUR } from "./kuwahara";
 export { gaussianBlur, blurImage } from "./blur";
+export { shrink, enlarge } from "./resize";
 export {
   contourDrawing,
   contrastScale,
   sketchDrawing,
   renderDrawing,
   SHAPES_DRAWING_OPTIONS,
+  SHAPES_EDGE,
   SKETCH_DETAILS,
   type SketchDetail,
   edgeFlow,
@@ -48,6 +50,7 @@ export {
   valueMap,
   lightnessRange,
   valueStep,
+  valueMinArea,
   DEFAULT_VALUE_MAP_OPTIONS,
   type LightnessRange,
   VALUE_MAP_DARK,

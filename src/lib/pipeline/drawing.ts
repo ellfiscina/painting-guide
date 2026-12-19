@@ -1,6 +1,8 @@
 import { gaussianBlur } from "./blur";
 import { imageToOklab } from "./colour";
 import { kuwahara } from "./kuwahara";
+import { enlarge, shrink } from "./resize";
+import { MAX_EDGE } from "./size";
 import type { RgbaImage } from "./types";
 
 export type DrawingOptions = {
@@ -285,24 +287,42 @@ function keepStrokes(ink: Uint8Array, w: number, h: number, minSize: number, str
 export type SketchDetail = "shapes" | "detailed";
 export const SKETCH_DETAILS: readonly SketchDetail[] = ["shapes", "detailed"];
 
-/** Kuwahara radius applied before drawing the big shapes, so texture is gone. */
-const SHAPES_SMOOTHING = 4;
-/** Big shapes: a higher threshold and only long strokes. */
+/**
+ * Big shapes are found on the photo shrunk to about this many px on the long
+ * edge. At that size leaves, grass and ripples are a pixel or less and blur
+ * away, while a tree against the sky, a hill line or a shore are still
+ * clear edges.
+ */
+export const SHAPES_EDGE = 200;
+/** Kuwahara radius on the shrunk photo, which flattens what texture is left. */
+const SHAPES_SMOOTHING = 3;
+/**
+ * Big shapes: only long strokes (minSpeck is for a MAX_EDGE photo and
+ * scales with the long edge), and hue counts as much as lightness, because
+ * a big shape's edge is often a change of colour at similar lightness (an
+ * orange tree on a blue sky, a green hill on grey water).
+ */
 export const SHAPES_DRAWING_OPTIONS: Partial<DrawingOptions> = {
-  threshold: 0.01,
-  minSpeck: 150,
-  lineSigma: 7,
+  minSpeck: 250,
+  lineSigma: 8,
+  chromaWeight: 1,
 };
 
 /**
  * The sketch-step drawing at a level of detail: "detailed" is contourDrawing
- * on the photo; "shapes" draws on a Kuwahara-smoothed photo with a higher
- * threshold and drops short strokes, leaving the main outlines.
+ * on the photo; "shapes" shrinks the photo to about SHAPES_EDGE px, smooths
+ * it, enlarges it back and draws on that, keeping only long strokes, so
+ * the lines are the main outlines but stay thin and in place.
  */
 export function sketchDrawing(image: RgbaImage, detail: SketchDetail): Uint8Array {
-  return detail === "shapes"
-    ? contourDrawing(kuwahara(image, SHAPES_SMOOTHING), SHAPES_DRAWING_OPTIONS)
-    : contourDrawing(image);
+  if (detail !== "shapes") return contourDrawing(image);
+  const factor = Math.max(1, Math.round(Math.max(image.width, image.height) / SHAPES_EDGE));
+  const coarse = kuwahara(shrink(image, factor), SHAPES_SMOOTHING);
+  const scale = Math.max(image.width, image.height) / MAX_EDGE;
+  return contourDrawing(enlarge(coarse, factor, image.width, image.height), {
+    ...SHAPES_DRAWING_OPTIONS,
+    minSpeck: Math.max(DEFAULT_DRAWING_OPTIONS.minSpeck, Math.round(SHAPES_DRAWING_OPTIONS.minSpeck! * Math.min(1, scale))),
+  });
 }
 
 /** Ink coverage as pencil lines in `colour` on white paper. */

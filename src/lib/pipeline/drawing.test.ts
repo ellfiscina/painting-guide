@@ -98,6 +98,34 @@ describe("contourDrawing", () => {
     expect(shapes).toBeLessThan(sum(sketchDrawing(img, "detailed")));
   });
 
+  it("outlines a textured shape against the sky, not its texture", () => {
+    // A 300 x 300 "tree" of orange and brown leaf speckle on a blue sky, in a
+    // 600 x 450 photo, about as light as the sky overall: the tree is told
+    // apart by its colour. Its outline should be drawn; the leaves should not.
+    // Leaves are 2 x 2 px clumps, each light or dark at random (seeded hash).
+    const leaf = (x: number, y: number) => {
+      const h = Math.imul(Math.floor(x / 2) * 73856093 ^ Math.floor(y / 2) * 19349663, 2654435761) >>> 0;
+      return (h >>> 16) % 2 === 0;
+    };
+    const inTree = (x: number, y: number) => x >= 100 && x < 400 && y >= 100 && y < 400;
+    const img = makeImage(600, 450, (x, y) => {
+      if (!inTree(x, y)) return [70, 110, 200];
+      return leaf(x, y) ? [225, 140, 40] : [120, 75, 25];
+    });
+    const ink = sketchDrawing(img, "shapes");
+    const inked = (x0: number, y0: number, x1: number, y1: number) => {
+      let n = 0;
+      for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) if (ink[y * 600 + x] > 0) n++;
+      return n;
+    };
+    // Each side of the tree gets a line near it...
+    expect(inked(90, 150, 111, 350)).toBeGreaterThan(100); // left
+    expect(inked(389, 150, 411, 350)).toBeGreaterThan(100); // right
+    expect(inked(150, 90, 350, 111)).toBeGreaterThan(100); // top
+    // ...and the inside, all leaves, stays nearly blank.
+    expect(inked(150, 150, 350, 350)).toBeLessThan(0.01 * 200 * 200);
+  });
+
   it("contrastScale only lowers the threshold for weak edges", () => {
     expect(contrastScale(new Float32Array([0, 0.08, 0.1]), 0.04, 0.2)).toBe(1);
     expect(contrastScale(new Float32Array([0, 0.01, 0.01]), 0.04, 0.2)).toBeCloseTo(0.25, 5);

@@ -1,6 +1,6 @@
 import { gaussianBlur } from "./blur";
 import { imageToOklab } from "./colour";
-import { majorityFilter } from "./regions";
+import { cleanRegions, majorityFilter } from "./regions";
 import type { Cluster, RgbaImage } from "./types";
 
 export type ValueBand = "dark" | "mid" | "light";
@@ -84,9 +84,33 @@ export type ValueMapOptions = {
   clip: number;
   /** Blur in px before splitting into steps, so texture reads as one value. */
   blur: number;
+  /**
+   * Value patches smaller than this percentage of the image are merged into
+   * the neighbour closest in value, so the study shows a few big masses
+   * rather than speckle. Leave it out for the default of the step count
+   * (see valueMinArea); 0 turns it off.
+   */
+  minAreaPercent?: number;
 };
 
 export const DEFAULT_VALUE_MAP_OPTIONS: ValueMapOptions = { levels: 5, clip: 0.02, blur: 1.5 };
+
+/**
+ * Smallest value patch kept, in % of the image, for a study in `levels`
+ * greys. Fewer greys are meant to be read as bigger masses: a two-value
+ * notan keeps nothing much under 1/200 of the picture; five values keep
+ * patches a quarter that size, so a lit trunk or a moon survives.
+ */
+export function valueMinArea(levels: number): number {
+  return levels <= 2 ? 0.5 : levels === 3 ? 0.3 : 0.12;
+}
+
+/**
+ * A small patch at least this many steps lighter or darker than every
+ * neighbour is kept in a study of five or more greys (a sun, a moon, a
+ * dark doorway). Fewer greys merge every small patch.
+ */
+const KEEP_STEPS = 3;
 
 /**
  * A value study: the image in a few flat steps of grey, from its own darkest
@@ -96,7 +120,7 @@ export const DEFAULT_VALUE_MAP_OPTIONS: ValueMapOptions = { levels: 5, clip: 0.0
  * smoothed image (the one the colours are clustered on) for flat shapes.
  */
 export function valueMap(image: RgbaImage, options: Partial<ValueMapOptions> = {}): RgbaImage {
-  const { levels, clip, blur } = { ...DEFAULT_VALUE_MAP_OPTIONS, ...options };
+  const { levels, clip, blur, minAreaPercent } = { ...DEFAULT_VALUE_MAP_OPTIONS, ...options };
   const steps = Math.max(2, Math.round(levels));
   const { width, height } = image;
   const n = width * height;
@@ -104,8 +128,14 @@ export function valueMap(image: RgbaImage, options: Partial<ValueMapOptions> = {
   const range = rangeOf(L, clip);
   const labels = new Uint8Array(n);
   for (let i = 0; i < n; i++) labels[i] = valueStep(L[i], range, steps);
-  // Two passes of a 3x3 majority filter tidy the edges between steps.
-  const tidy = majorityFilter(majorityFilter({ width, height, labels })).labels;
+  const minArea = minAreaPercent ?? valueMinArea(steps);
+  // Two passes of a 3x3 majority filter tidy the edges between steps, then
+  // specks are merged into the surrounding value.
+  const tidy = minArea > 0
+    ? cleanRegions({ width, height, labels }, stepClusters(steps), minArea, {
+        keepDistinct: steps >= 5 ? (KEEP_STEPS - 0.5) / (steps - 1) : Infinity,
+      }).labels
+    : majorityFilter(majorityFilter({ width, height, labels })).labels;
   const data = new Uint8ClampedArray(n * 4);
   for (let i = 0; i < n; i++) {
     // Even greys from near-black to white, like a printed value scale.
@@ -114,6 +144,15 @@ export function valueMap(image: RgbaImage, options: Partial<ValueMapOptions> = {
     data[i * 4 + 3] = 255;
   }
   return { width, height, data };
+}
+
+/** One grey "cluster" per value step, for cleanRegions (L from 0 to 1). */
+function stepClusters(steps: number): Cluster[] {
+  return Array.from({ length: steps }, (_, i) => {
+    const l = i / (steps - 1);
+    const g = Math.round(l * 255);
+    return { index: i, oklab: { l, a: 0, b: 0 }, rgb: [g, g, g] as [number, number, number], hex: "", count: 0 };
+  });
 }
 
 /** The darkest and lightest lightness of a value study (OKLab L). */
