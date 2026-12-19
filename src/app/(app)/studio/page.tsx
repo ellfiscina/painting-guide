@@ -43,7 +43,7 @@ const K_MAX = 16;
 export default function StudioPage() {
   const project = useProjectWithPhoto();
   const result = project?.pipeline.result ?? null;
-  const [view, setView] = useState<View>("sketch");
+  const [view, setView] = useState<View>("simplify");
   const [grid, setGrid] = useState<Grid>(0);
   const [levels, setLevels] = useState<Levels>(3);
   const [cropping, setCropping] = useState(false);

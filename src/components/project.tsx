@@ -43,7 +43,7 @@ import { usePipeline, type Photo } from "./use-pipeline";
 
 export type { ProjectSettings };
 
-const DEFAULT_SETTINGS: ProjectSettings = { k: 8, medium: "acrylic", crop: FULL_CROP, sketch: "shapes" };
+const DEFAULT_SETTINGS: ProjectSettings = { k: 10, medium: "acrylic", crop: FULL_CROP, sketch: "shapes" };
 /** Changes in the studio wait this long before the pipeline runs. */
 const DEBOUNCE_MS = 300;
 /** Changes are written to the device this long after the last one. */
