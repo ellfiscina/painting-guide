@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { kuwahara } from "./kuwahara";
+import { kuwahara, smoothForBlocks } from "./kuwahara";
 import { createRng } from "./rng";
 import { makeImage, pixel } from "./testUtils";
 
@@ -46,5 +46,14 @@ describe("kuwahara", () => {
     const rng = createRng(9);
     const img = makeImage(30, 20, () => [rng() * 255, rng() * 255, rng() * 255]);
     expect(kuwahara(img, 5).data).toEqual(kuwahara(img, 5).data);
+  });
+});
+
+describe("smoothForBlocks", () => {
+  it("rounds the Kuwahara output with a blur", () => {
+    const img = makeImage(30, 30, (x, y) => ((x + y) % 7 < 3 ? [200, 60, 60] : [60, 200, 60]));
+    const k = kuwahara(img, 3);
+    expect(smoothForBlocks(img, 3, 0).data).toEqual(k.data);
+    expect(smoothForBlocks(img, 3).data).not.toEqual(k.data);
   });
 });

@@ -18,7 +18,7 @@ export type PipelineSettings = {
   bandwidth: number;
   /** Maximum number of colours, 4-16 (near-duplicates are dropped). */
   k: number;
-  /** Kuwahara radius, 2-8. */
+  /** Kuwahara radius, 2-8 (a light blur follows it). */
   radius: number;
   /** Regions below this percentage of the image are merged. */
   minAreaPercent: number;
@@ -40,7 +40,7 @@ export type PipelineSettings = {
  * settings. Bump it whenever a change gives different regions, palette or
  * steps, so saved paintings know their steps may have been rebuilt.
  */
-export const ENGINE_VERSION = 1;
+export const ENGINE_VERSION = 2;
 
 /** Pipeline settings the user does not choose in the app (the lab can change them). */
 export const DEFAULT_PIPELINE_SETTINGS: Omit<PipelineSettings, "paintSet" | "medium" | "k" | "crop"> = {
@@ -48,14 +48,26 @@ export const DEFAULT_PIPELINE_SETTINGS: Omit<PipelineSettings, "paintSet" | "med
   palette: "kmeans",
   slicSize: 12,
   bandwidth: 0.05,
-  radius: 4,
+  radius: 3,
   minAreaPercent: 0.25,
   tolerance: 1.5,
   sketchAreaPercent: 1,
   seed: 1,
 };
 
-export const STAGES = ["load", "smooth", "quantize", "clean", "swatch", "values", "sketch", "palette", "outlines", "steps", "render"] as const;
+/**
+ * Smallest colour block, as a percentage of the image, for the app's Detail
+ * slider (k colours, 4-16). More colours also keep smaller shapes: 0.25 % at
+ * 4 colours down to 0.03 % (about 80 px of a 600 x 450 image) at 16, so a
+ * detailed result shows grass blades and the shading on a mushroom cap
+ * instead of more colours on the same big blobs.
+ */
+export function detailMinArea(k: number): number {
+  const t = Math.max(0, Math.min(1, (k - 4) / 12));
+  return Math.round(0.25 * (0.03 / 0.25) ** t * 1000) / 1000;
+}
+
+export const STAGES = ["load", "smooth", "quantize", "clean", "swatch", "values", "study", "sketch", "drawing", "palette", "outlines", "steps", "render"] as const;
 export type Stage = (typeof STAGES)[number];
 
 /** Time per stage in ms; null when the stage's result was reused from cache. */
@@ -88,8 +100,11 @@ export type PipelineResult = {
   original: ArrayBuffer;
   smoothed: ArrayBuffer;
   blocks: ArrayBuffer;
+  /** Value study: five flat greys from the photo's darkest to its lightest. */
   values: ArrayBuffer;
-  /** Sketch lines as one SVG path (stroke only). */
+  /** Pencil contour drawing from the photo's edges, ink on white. */
+  drawing: ArrayBuffer;
+  /** Sketch shapes' borders as one SVG path (stroke only); the lab compares it with `drawing`. */
   sketch: string;
   sketchShapes: number;
   clusters: ClusterInfo[];

@@ -29,6 +29,12 @@ export type LayerStyle = {
   sketchInk: string;
   sketchWidth: number;
   paper: string;
+  /**
+   * Draw a pencil outline round every region of a future step. Off when the
+   * contour drawing is shown under the scene instead: with many small blocks
+   * their outlines are a tangle.
+   */
+  futureOutlines: boolean;
 };
 
 export const DEFAULT_LAYER_STYLE: LayerStyle = {
@@ -41,6 +47,7 @@ export const DEFAULT_LAYER_STYLE: LayerStyle = {
   sketchInk: "#2A2420",
   sketchWidth: 1.5,
   paper: "#FFFFFF",
+  futureOutlines: true,
 };
 
 export type LayerState = "done" | "current" | "future";
@@ -69,7 +76,8 @@ export type LayerScene = {
  * - done steps: regions filled with their colour
  * - current step: filled, with a dashed accent outline on top (a reserve
  *   step is "filled" with paper white)
- * - future steps: thin grey pencil outline only
+ * - future steps: thin grey pencil outline only (or nothing, with
+ *   futureOutlines off)
  * - done reserve steps: paper white with a dashed pencil line, so the
  *   areas to keep white stay visible while painting around them
  * While the sketch step is current, only the sketch lines are drawn.
@@ -106,7 +114,7 @@ export function renderLayers(
       const colour = st.kind === "reserve" ? s.paper : r.hex;
       const key = `${st.id}#${id}`;
       if (state === "future") {
-        if (r.d) pencil.push({ key, d: r.d, state, fill: "none", stroke: s.pencil, strokeWidth: s.pencilWidth });
+        if (r.d && s.futureOutlines) pencil.push({ key, d: r.d, state, fill: "none", stroke: s.pencil, strokeWidth: s.pencilWidth });
         continue;
       }
       // A hairline in the fill colour hides seams between neighbouring fills.

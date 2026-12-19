@@ -14,7 +14,8 @@ export default function PaintPage() {
   const project = useProjectWithPhoto();
   const router = useRouter();
   const result = project?.pipeline.result ?? null;
-  const [peek, setPeek] = useState(false);
+  /** What is shown over the steps while a hold button is pressed. */
+  const [peek, setPeek] = useState<"photo" | "values" | null>(null);
   const { viewport, content } = usePinchZoom();
   useWakeLock();
 
@@ -36,7 +37,14 @@ export default function PaintPage() {
   const current = Math.max(0, Math.min(project?.step ?? 0, steps.length - 1));
   const step = steps[current];
   const scene = useMemo(
-    () => result && renderLayers(result.steps, result.layers, current, { width: result.width, height: result.height, sketch: result.sketch }),
+    () => {
+      if (!result) return null;
+      // The pencil drawing shows through instead of a pencil outline round
+      // every future block.
+      const sc = renderLayers(result.steps, result.layers, current,
+        { width: result.width, height: result.height, sketch: result.sketch }, { futureOutlines: false });
+      return { ...sc, background: "transparent" };
+    },
     [result, current],
   );
   const swatches = useMemo(() => new Map((result?.palette ?? []).map((s) => [s.id, s])), [result]);
@@ -91,8 +99,11 @@ export default function PaintPage() {
             <div ref={content} className="h-full w-full origin-top-left">
               {result && scene ? (
                 <Fit aspect={result.width / result.height}>
-                  <SceneSvg scene={scene} />
-                  {peek && <Raster width={result.width} height={result.height} buffer={result.original} className="absolute inset-0" />}
+                  <Raster width={result.width} height={result.height} buffer={result.drawing}
+                    className={step?.kind === "sketch" ? "" : "opacity-40"} />
+                  {step?.kind !== "sketch" && <SceneSvg scene={scene} className="absolute inset-0" />}
+                  {peek && <Raster width={result.width} height={result.height}
+                    buffer={peek === "photo" ? result.original : result.values} className="absolute inset-0" />}
                 </Fit>
               ) : null}
             </div>
@@ -113,15 +124,14 @@ export default function PaintPage() {
           {step && <StepColours key={step.id} step={step} swatches={swatches} names={names} paints={set.paints} />}
         </div>
         <div className="flex shrink-0 items-center gap-6 phone:gap-3 short:gap-3">
-        <button type="button" aria-label="Hold to see the photo"
-          onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); setPeek(true); }}
-          onPointerUp={() => setPeek(false)} onPointerCancel={() => setPeek(false)} onLostPointerCapture={() => setPeek(false)}
-          onKeyDown={(e) => e.key === " " && setPeek(true)} onKeyUp={() => setPeek(false)}
-          onContextMenu={(e) => e.preventDefault()}
-          className={`hold min-h-14 shrink-0 touch-none rounded-full border px-7 text-[15px] font-medium transition-colors phone:flex-1 phone:px-4 short:flex-1 short:whitespace-nowrap short:px-3 ${
-            peek ? "border-ink bg-ink text-surface" : "border-line bg-surface"}`}>
+        <HoldButton label="Hold to see the values" on={peek === "values"} onHold={(on) => setPeek(on ? "values" : null)}
+          className="phone:px-4 short:px-3">
+          <ValuesIcon /><span className="phone:hidden short:hidden">Values</span>
+        </HoldButton>
+        <HoldButton label="Hold to see the photo" on={peek === "photo"} onHold={(on) => setPeek(on ? "photo" : null)}
+          className="phone:flex-1 phone:px-4 short:flex-1 short:whitespace-nowrap short:px-3">
           Hold to see photo
-        </button>
+        </HoldButton>
         <button type="button" aria-label="Previous step" disabled={current === 0} onClick={() => go(current - 1)}
           className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full border border-line bg-surface disabled:opacity-35 phone:h-14 phone:w-14 short:h-14 short:w-14">
           <ArrowLeft />
@@ -133,6 +143,32 @@ export default function PaintPage() {
         </div>
       </div>
     </Screen>
+  );
+}
+
+/** Shows something only while it is pressed (pointer or space bar). */
+function HoldButton({ label, on, onHold, className = "", children }: {
+  label: string; on: boolean; onHold: (on: boolean) => void; className?: string; children: React.ReactNode;
+}) {
+  return (
+    <button type="button" aria-label={label}
+      onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); onHold(true); }}
+      onPointerUp={() => onHold(false)} onPointerCancel={() => onHold(false)} onLostPointerCapture={() => onHold(false)}
+      onKeyDown={(e) => e.key === " " && onHold(true)} onKeyUp={() => onHold(false)}
+      onContextMenu={(e) => e.preventDefault()}
+      className={`hold flex min-h-14 shrink-0 touch-none items-center justify-center gap-2 rounded-full border px-7 text-[15px] font-medium transition-colors ${className} ${
+        on ? "border-ink bg-ink text-surface" : "border-line bg-surface"}`}>
+      {children}
+    </button>
+  );
+}
+
+/** Three value steps, dark to light: the cue for the value study. */
+function ValuesIcon() {
+  return (
+    <span className="flex overflow-hidden rounded-[4px] border border-line" aria-hidden>
+      {["#2A2420", "#8E8781", "#FFFFFF"].map((c) => <span key={c} className="h-4 w-2" style={{ background: c }} />)}
+    </span>
   );
 }
 

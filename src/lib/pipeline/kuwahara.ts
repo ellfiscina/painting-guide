@@ -1,3 +1,4 @@
+import { blurImage } from "./blur";
 import type { RgbaImage } from "./types";
 
 /**
@@ -85,4 +86,18 @@ export function kuwahara(image: RgbaImage, radius: number): RgbaImage {
     }
   }
   return { width: w, height: h, data: out };
+}
+
+/** Blur applied after the Kuwahara filter for the colour blocks, in px. */
+export const BLOCK_BLUR = 1;
+
+/**
+ * Smoothing for the colour blocks: a Kuwahara filter, then a light blur.
+ * The Kuwahara filter alone leaves square, stair-stepped edges (its windows
+ * are squares); the blur rounds them, so the clustered shapes follow the
+ * forms in the photo, like brush strokes.
+ */
+export function smoothForBlocks(image: RgbaImage, radius: number, blur: number = BLOCK_BLUR): RgbaImage {
+  const k = kuwahara(image, radius);
+  return blur > 0 ? blurImage(k, blur) : k;
 }

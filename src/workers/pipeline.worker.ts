@@ -7,14 +7,17 @@ import { buildPalette, paintSetKey, watercolourSet, withSwatchColours, type Swat
 import {
   clusterMeans,
   cleanRegions,
+  contourDrawing,
   kuwahara,
+  renderDrawing,
+  smoothForBlocks,
+  valueMap,
   loadImage,
   meanShift,
   quantize,
   slic,
   recount,
   renderClusters,
-  renderValues,
   sketchRegions,
   traceBorders,
   marchingSquares,
@@ -52,6 +55,8 @@ let cleaned: Cached<CleanResult> = null;
 let values: Cached<ClusterValue[]> = null;
 let sketch: Cached<{ borders: Borders; shapes: number }> = null;
 let photoSmoothed: Cached<RgbaImage> = null;
+let drawing: Cached<RgbaImage> = null;
+let valueStudy: Cached<RgbaImage> = null;
 let targets: Cached<Cluster[]> = null;
 let palette: Cached<Swatch[]> = null;
 let outlines: Cached<{ fill: string; d: string }[]> = null;
@@ -114,7 +119,7 @@ async function handle(req: PipelineRequest): Promise<PipelineResponse> {
   smoothed = await stage(
     smoothed,
     kSmooth,
-    () => (s.smoother === "slic" ? slic(image!.value, { size: s.slicSize }).image : kuwahara(image!.value, s.radius)),
+    () => (s.smoother === "slic" ? slic(image!.value, { size: s.slicSize }).image : smoothForBlocks(image!.value, s.radius)),
     (ms) => (timings.smooth = ms),
   );
 
@@ -170,6 +175,16 @@ async function handle(req: PipelineRequest): Promise<PipelineResponse> {
     (ms) => (timings.sketch = ms),
   );
 
+  // Pencil lines from the edges in the photo itself, for the sketch step.
+  drawing = await stage(
+    drawing,
+    imageKey,
+    () => renderDrawing(contourDrawing(image!.value), image!.value.width, image!.value.height),
+    (ms) => (timings.drawing = ms),
+  );
+  // Value study: the smoothed image in five steps of grey.
+  valueStudy = await stage(valueStudy, kSmooth, () => valueMap(smoothed!.value), (ms) => (timings.study = ms));
+
   // Watercolour has no white paint: tints come from water and the paper.
   const paints = isOpaque(s.medium) ? s.paintSet : watercolourSet(s.paintSet);
   const kPalette = `${kClean}|${paintSetKey(paints)}`;
@@ -217,7 +232,6 @@ async function handle(req: PipelineRequest): Promise<PipelineResponse> {
     hex: painted[r.cluster].hex.toUpperCase(),
     swatchId: swatchOf.get(r.cluster),
   }));
-  const valueMap = renderValues(c.labels, c.width, c.height, values.value);
   timings.render = Math.round(performance.now() - tr);
 
   const info: ClusterInfo[] = clusters.map((cl, i) => ({ ...cl, ...values!.value[i] }));
@@ -231,7 +245,9 @@ async function handle(req: PipelineRequest): Promise<PipelineResponse> {
     original: image.value.data.slice().buffer,
     smoothed: smoothed.value.data.slice().buffer,
     blocks: blocks.data.buffer as ArrayBuffer,
-    values: valueMap.data.buffer as ArrayBuffer,
+    // Copies: the cached arrays must stay usable after the transfer.
+    values: valueStudy.value.data.slice().buffer,
+    drawing: drawing.value.data.slice().buffer,
     sketch: sketch.value.borders.d,
     sketchShapes: sketch.value.shapes,
     clusters: info,
@@ -251,7 +267,7 @@ self.onmessage = async (event: MessageEvent<PipelineRequest>) => {
   try {
     const res = await handle(req);
     if (res.type === "result") {
-      self.postMessage(res, [res.original, res.smoothed, res.blocks, res.values]);
+      self.postMessage(res, [res.original, res.smoothed, res.blocks, res.values, res.drawing]);
     } else {
       self.postMessage(res);
     }

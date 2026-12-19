@@ -102,9 +102,10 @@ export function LabClient() {
             <Panel title="Original"><Raster r={result} buffer={result.original} /></Panel>
             <Panel title={settings.smoother === "slic" ? "SLIC cells" : "Smoothed"}><Raster r={result} buffer={result.smoothed} /></Panel>
             <Panel title="Colour blocks"><Raster r={result} buffer={result.blocks} /></Panel>
-            <Panel title="Sketch"><Sketch r={result} /></Panel>
+            <Panel title="Drawing"><Raster r={result} buffer={result.drawing} /></Panel>
             <Panel title="Values"><Raster r={result} buffer={result.values} /></Panel>
             <Panel title="Colours"><Swatches r={result} /></Panel>
+            <Panel title="Sketch shapes"><Sketch r={result} /></Panel>
             <div className="col-span-full">
               <PalettePanel palette={result.palette} sets={sets} busy={busy} />
             </div>

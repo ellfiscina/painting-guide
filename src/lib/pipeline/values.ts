@@ -1,4 +1,7 @@
-import type { Cluster } from "./types";
+import { gaussianBlur } from "./blur";
+import { imageToOklab } from "./colour";
+import { majorityFilter } from "./regions";
+import type { Cluster, RgbaImage } from "./types";
 
 export type ValueBand = "dark" | "mid" | "light";
 
@@ -59,3 +62,54 @@ export function valueBands(
   }
   return values;
 }
+
+export type ValueMapOptions = {
+  /** Number of grey steps, 2 (notan) or more. */
+  levels: number;
+  /**
+   * Share of pixels, at each end, left out when finding the darkest and
+   * lightest values, so a few specks don't set the scale.
+   */
+  clip: number;
+  /** Blur in px before splitting into steps, so texture reads as one value. */
+  blur: number;
+};
+
+export const DEFAULT_VALUE_MAP_OPTIONS: ValueMapOptions = { levels: 5, clip: 0.02, blur: 1.5 };
+
+/**
+ * A value study: the image in a few flat steps of grey, from its own darkest
+ * to its own lightest value. Lightness (OKLab L) is stretched between the
+ * clip and 1 - clip quantiles, then split into equal steps, so a dark forest
+ * still shows its lights and darks instead of landing in one band. Pass a
+ * smoothed image (the one the colours are clustered on) for flat shapes.
+ */
+export function valueMap(image: RgbaImage, options: Partial<ValueMapOptions> = {}): RgbaImage {
+  const { levels, clip, blur } = { ...DEFAULT_VALUE_MAP_OPTIONS, ...options };
+  const steps = Math.max(2, Math.round(levels));
+  const { width, height } = image;
+  const n = width * height;
+  const L = gaussianBlur(imageToOklab(image.data).L, width, height, blur);
+  const sorted = L.slice().sort();
+  const lo = sorted[Math.min(n - 1, Math.floor(clip * n))];
+  const hi = sorted[Math.max(0, Math.ceil((1 - clip) * n) - 1)];
+  const span = Math.max(hi - lo, 1e-6);
+  const labels = new Uint8Array(n);
+  for (let i = 0; i < n; i++) {
+    const t = (L[i] - lo) / span;
+    labels[i] = Math.max(0, Math.min(steps - 1, Math.floor(t * steps)));
+  }
+  // Two passes of a 3x3 majority filter tidy the edges between steps.
+  const tidy = majorityFilter(majorityFilter({ width, height, labels })).labels;
+  const data = new Uint8ClampedArray(n * 4);
+  for (let i = 0; i < n; i++) {
+    // Even greys from near-black to white, like a printed value scale.
+    const g = Math.round(VALUE_MAP_DARK + ((255 - VALUE_MAP_DARK) * tidy[i]) / (steps - 1));
+    data[i * 4] = data[i * 4 + 1] = data[i * 4 + 2] = g;
+    data[i * 4 + 3] = 255;
+  }
+  return { width, height, data };
+}
+
+/** Grey of the darkest value step. */
+export const VALUE_MAP_DARK = 34;
