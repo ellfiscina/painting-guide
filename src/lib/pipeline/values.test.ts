@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { valueBands, valueMap, VALUE_MAP_DARK } from "./values";
+import { lightnessRange, valueBands, valueMap, valueStep, VALUE_MAP_DARK } from "./values";
 import { makeImage, pixel } from "./testUtils";
 import type { Cluster } from "./types";
 
@@ -62,6 +62,22 @@ describe("valueMap", () => {
     const greys = new Set<number>();
     for (let x = 0; x < 100; x++) greys.add(pixel(out, x, 10)[0]);
     expect(greys.size).toBe(5);
+  });
+
+  it("bands clusters on the study's scale when given its range", () => {
+    // A dark photo: every cluster is "dark" by fixed lightness.
+    const cs = [c(0, 0.1, 50), c(1, 0.2, 30), c(2, 0.3, 20)];
+    expect(valueBands(cs).map((v) => v.band)).toEqual(["dark", "dark", "dark"]);
+    const range = { lo: 0.1, hi: 0.3 };
+    expect(valueStep(0.1, range, 5)).toBe(0);
+    expect(valueStep(0.3, range, 5)).toBe(4);
+    expect(valueBands(cs, {}, range).map((v) => v.band)).toEqual(["dark", "mid", "light"]);
+  });
+
+  it("lightnessRange matches the study", () => {
+    const img = makeImage(100, 20, (x) => [30 + x, 30 + x, 30 + x]);
+    const r = lightnessRange(img, { blur: 0 });
+    expect(r.lo).toBeLessThan(r.hi);
   });
 
   it("gives two steps for a notan", () => {

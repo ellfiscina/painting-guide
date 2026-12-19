@@ -14,7 +14,12 @@ export { kuwahara, smoothForBlocks, BLOCK_BLUR } from "./kuwahara";
 export { gaussianBlur, blurImage } from "./blur";
 export {
   contourDrawing,
+  contrastScale,
+  sketchDrawing,
   renderDrawing,
+  SHAPES_DRAWING_OPTIONS,
+  SKETCH_DETAILS,
+  type SketchDetail,
   edgeFlow,
   DEFAULT_DRAWING_OPTIONS,
   type DrawingOptions,
@@ -41,7 +46,10 @@ export {
   type ValueOptions,
   type ClusterValue,
   valueMap,
+  lightnessRange,
+  valueStep,
   DEFAULT_VALUE_MAP_OPTIONS,
+  type LightnessRange,
   VALUE_MAP_DARK,
   type ValueMapOptions,
 } from "./values";

@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { shortPaintNames, watercolourSet, type Paint, type Swatch } from "@/lib/paint";
+import { SKETCH_DETAILS, type SketchDetail } from "@/lib/pipeline/drawing";
 import { applyRenames, isOpaque, renderLayers, stepColour, swatchNames, type Step } from "@/lib/steps";
 import { RecipeEquation } from "@/components/paints";
 import { useProjectWithPhoto } from "@/components/project";
@@ -121,7 +122,8 @@ export default function PaintPage() {
         <div className="flex min-w-0 flex-1 items-center gap-7 overflow-x-auto py-2
           phone:flex-none phone:flex-wrap phone:gap-x-5 phone:gap-y-3 phone:py-1
           short:min-h-0 short:flex-wrap short:content-start short:gap-x-5 short:gap-y-3 short:overflow-y-auto short:py-1">
-          {step && <StepColours key={step.id} step={step} swatches={swatches} names={names} paints={set.paints} />}
+          {step && <StepColours key={step.id} step={step} swatches={swatches} names={names} paints={set.paints}
+            sketchDetail={project.settings.sketch ?? "detailed"} onSketchDetail={(sketch) => project.setSettings({ sketch })} />}
         </div>
         <div className="flex shrink-0 items-center gap-6 phone:gap-3 short:gap-3">
         <HoldButton label="Hold to see the values" on={peek === "values"} onHold={(on) => setPeek(on ? "values" : null)}
@@ -205,23 +207,35 @@ function StepTitle({ step, onRename }: { step: Step; onRename: (name: string) =>
 }
 
 /** What to do in this step: the pencil, "leave white", or each colour's recipe. */
-function StepColours({ step, swatches, names, paints }: {
+function StepColours({ step, swatches, names, paints, sketchDetail, onSketchDetail }: {
   step: Step; swatches: Map<string, Swatch>; names: Map<string, string>; paints: Paint[];
+  sketchDetail: SketchDetail; onSketchDetail: (d: SketchDetail) => void;
 }) {
   const paintMap = useMemo(() => new Map(paints.map((p) => [p.id, p])), [paints]);
   const short = useMemo(() => shortPaintNames(paints), [paints]);
   if (step.kind !== "paint") {
     const sketch = step.kind === "sketch";
     return (
-      <div className="flex items-center gap-4">
+      <div className="flex flex-wrap items-center gap-4 phone:gap-3 short:gap-3">
         <span className={`flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-full ${
           sketch ? "border border-line bg-background" : "border-2 border-dashed border-muted bg-white"}`}>
           {sketch && <PencilIcon />}
         </span>
         <span className="flex flex-col">
           <span className="text-[17px] font-semibold">{sketch ? "Pencil" : "Leave the paper white"}</span>
-          <span className="text-[14px] text-muted">{sketch ? "Light lines. Big shapes only." : "Paint around these areas."}</span>
+          <span className={`text-[14px] text-muted ${sketch ? "phone:hidden short:hidden" : ""}`}>{sketch ? "Light lines." : "Paint around these areas."}</span>
         </span>
+        {sketch && (
+          <div className="flex shrink-0 rounded-full bg-line/60 p-1 short:w-full" role="radiogroup" aria-label="Sketch detail">
+            {SKETCH_DETAILS.map((d) => (
+              <button key={d} type="button" role="radio" aria-checked={sketchDetail === d} onClick={() => onSketchDetail(d)}
+                className={`min-h-12 flex-1 whitespace-nowrap rounded-full px-4 text-[15px] transition-colors ${
+                  sketchDetail === d ? "bg-surface font-semibold shadow-sm" : "text-muted hover:text-ink"}`}>
+                {d === "shapes" ? "Big shapes" : "Detailed"}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
     );
   }

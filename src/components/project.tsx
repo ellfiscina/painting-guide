@@ -117,7 +117,10 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
   const paintSet = sets.current;
 
   const pipelineSettings: PipelineSettings = useMemo(
-    () => ({ ...DEFAULT_PIPELINE_SETTINGS, ...styleSettings(settings.style ?? "clusters", settings.k), ...settings, paintSet }),
+    () => ({
+      ...DEFAULT_PIPELINE_SETTINGS, ...styleSettings(settings.style ?? "clusters", settings.k), ...settings,
+      sketchDetail: settings.sketch ?? DEFAULT_PIPELINE_SETTINGS.sketchDetail, paintSet,
+    }),
     [settings, paintSet],
   );
   const pipeline = usePipeline(photo, pipelineSettings, DEBOUNCE_MS);

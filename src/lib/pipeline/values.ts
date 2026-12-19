@@ -41,13 +41,24 @@ export type ClusterValue = {
 export function valueBands(
   clusters: Cluster[],
   options: Partial<ValueOptions> = {},
+  /**
+   * The value study's range (lightnessRange). When given, bands follow its
+   * five steps instead of fixed lightness: the two darkest steps are dark,
+   * the two lightest are light, so labels match what the Values view shows.
+   */
+  range?: LightnessRange,
 ): ClusterValue[] {
   const o = { ...DEFAULT_VALUE_OPTIONS, ...options };
   const total = clusters.reduce((s, c) => s + c.count, 0) || 1;
+  const band = (l: number): ValueBand => {
+    if (!range) return l < o.darkBelow ? "dark" : l >= o.lightFrom ? "light" : "mid";
+    const step = valueStep(l, range, DEFAULT_VALUE_MAP_OPTIONS.levels);
+    return step <= 1 ? "dark" : step >= 3 ? "light" : "mid";
+  };
   const values: ClusterValue[] = clusters.map((c) => ({
     cluster: c.index,
     lightness: c.oklab.l,
-    band: c.oklab.l < o.darkBelow ? "dark" : c.oklab.l >= o.lightFrom ? "light" : "mid",
+    band: band(c.oklab.l),
     coverage: c.count / total,
     highlight: false,
   }));
@@ -89,16 +100,10 @@ export function valueMap(image: RgbaImage, options: Partial<ValueMapOptions> = {
   const steps = Math.max(2, Math.round(levels));
   const { width, height } = image;
   const n = width * height;
-  const L = gaussianBlur(imageToOklab(image.data).L, width, height, blur);
-  const sorted = L.slice().sort();
-  const lo = sorted[Math.min(n - 1, Math.floor(clip * n))];
-  const hi = sorted[Math.max(0, Math.ceil((1 - clip) * n) - 1)];
-  const span = Math.max(hi - lo, 1e-6);
+  const L = studyLightness(image, blur);
+  const range = rangeOf(L, clip);
   const labels = new Uint8Array(n);
-  for (let i = 0; i < n; i++) {
-    const t = (L[i] - lo) / span;
-    labels[i] = Math.max(0, Math.min(steps - 1, Math.floor(t * steps)));
-  }
+  for (let i = 0; i < n; i++) labels[i] = valueStep(L[i], range, steps);
   // Two passes of a 3x3 majority filter tidy the edges between steps.
   const tidy = majorityFilter(majorityFilter({ width, height, labels })).labels;
   const data = new Uint8ClampedArray(n * 4);
@@ -109,6 +114,34 @@ export function valueMap(image: RgbaImage, options: Partial<ValueMapOptions> = {
     data[i * 4 + 3] = 255;
   }
   return { width, height, data };
+}
+
+/** The darkest and lightest lightness of a value study (OKLab L). */
+export type LightnessRange = { lo: number; hi: number };
+
+function studyLightness(image: RgbaImage, blur: number): Float32Array {
+  return gaussianBlur(imageToOklab(image.data).L, image.width, image.height, blur);
+}
+
+function rangeOf(L: Float32Array, clip: number): LightnessRange {
+  const n = L.length;
+  const sorted = L.slice().sort();
+  return {
+    lo: sorted[Math.min(n - 1, Math.floor(clip * n))],
+    hi: sorted[Math.max(0, Math.ceil((1 - clip) * n) - 1)],
+  };
+}
+
+/** The range valueMap stretches between, for the same image and options. */
+export function lightnessRange(image: RgbaImage, options: Partial<ValueMapOptions> = {}): LightnessRange {
+  const { clip, blur } = { ...DEFAULT_VALUE_MAP_OPTIONS, ...options };
+  return rangeOf(studyLightness(image, blur), clip);
+}
+
+/** Which of `levels` equal steps between range.lo and range.hi a lightness falls in. */
+export function valueStep(l: number, range: LightnessRange, levels: number): number {
+  const t = (l - range.lo) / Math.max(range.hi - range.lo, 1e-6);
+  return Math.max(0, Math.min(levels - 1, Math.floor(t * levels)));
 }
 
 /** Grey of the darkest value step. */

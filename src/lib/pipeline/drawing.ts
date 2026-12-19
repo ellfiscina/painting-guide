@@ -1,5 +1,6 @@
 import { gaussianBlur } from "./blur";
 import { imageToOklab } from "./colour";
+import { kuwahara } from "./kuwahara";
 import type { RgbaImage } from "./types";
 
 export type DrawingOptions = {
@@ -24,6 +25,13 @@ export type DrawingOptions = {
   strongFrom: number;
   /** Weight of hue and chroma edges against lightness edges. */
   chromaWeight: number;
+  /**
+   * Strong-edge response (OKLab units) of a crisp photo. Photos whose
+   * strongest edges are weaker get a lower threshold, in proportion.
+   */
+  contrastRef: number;
+  /** The threshold is never scaled below this share. */
+  minScale: number;
 };
 
 export const DEFAULT_DRAWING_OPTIONS: DrawingOptions = {
@@ -36,6 +44,8 @@ export const DEFAULT_DRAWING_OPTIONS: DrawingOptions = {
   lineSigma: 5,
   strongFrom: 1,
   chromaWeight: 0.5,
+  contrastRef: 0.04,
+  minScale: 0.2,
 };
 
 /**
@@ -121,7 +131,7 @@ export function contourDrawing(image: RgbaImage, options: Partial<DrawingOptions
   const steps = Math.ceil(sm * 2.5);
   const gm: number[] = [];
   for (let t = 0; t <= steps; t++) gm.push(Math.exp((-t * t) / (2 * sm * sm)));
-  const ink = new Uint8Array(n);
+  const line = new Float32Array(n);
   for (let y = 0; y < h; y++)
     for (let x = 0; x < w; x++) {
       const i = y * w + x;
@@ -146,11 +156,35 @@ export function contourDrawing(image: RgbaImage, options: Partial<DrawingOptions
           wsum += gm[t];
         }
       }
-      const d = acc / wsum - o.threshold;
-      if (d > 0) ink[i] = Math.max(1, Math.min(255, Math.round((255 * d) / o.strength)));
+      line[i] = acc / wsum;
     }
+
+  // Soft photos (mist, haze) have weak edges everywhere: scale the
+  // threshold and full-dark strength down to the photo's own strongest
+  // edges, so they still get a drawing. Crisp photos are left as they are.
+  const scale = contrastScale(line, o.contrastRef, o.minScale);
+  const threshold = o.threshold * scale, strength = o.strength * scale;
+  const ink = new Uint8Array(n);
+  for (let i = 0; i < n; i++) {
+    const d = line[i] - threshold;
+    if (d > 0) ink[i] = Math.max(1, Math.min(255, Math.round((255 * d) / strength)));
+  }
   keepStrokes(ink, w, h, o.minSpeck, Math.round(255 * o.strongFrom));
   return ink;
+}
+
+/**
+ * How much weaker this photo's edges are than a crisp photo's, 0..1: the
+ * 99.5th percentile of the positive line responses against `ref`, never
+ * below `min`.
+ */
+export function contrastScale(line: Float32Array, ref: number, min: number): number {
+  const pos: number[] = [];
+  for (let i = 0; i < line.length; i++) if (line[i] > 0) pos.push(line[i]);
+  if (pos.length === 0) return 1;
+  pos.sort((a, b) => a - b);
+  const p = pos[Math.min(pos.length - 1, Math.floor(pos.length * 0.995))];
+  return Math.max(min, Math.min(1, p / ref));
 }
 
 /**
@@ -245,6 +279,30 @@ function keepStrokes(ink: Uint8Array, w: number, h: number, minSize: number, str
     }
     if (group.length < minSize || peak < strong) for (const p of group) ink[p] = 0;
   }
+}
+
+/** How much the sketch step draws: the main contours, or every strong edge. */
+export type SketchDetail = "shapes" | "detailed";
+export const SKETCH_DETAILS: readonly SketchDetail[] = ["shapes", "detailed"];
+
+/** Kuwahara radius applied before drawing the big shapes, so texture is gone. */
+const SHAPES_SMOOTHING = 4;
+/** Big shapes: a higher threshold and only long strokes. */
+export const SHAPES_DRAWING_OPTIONS: Partial<DrawingOptions> = {
+  threshold: 0.01,
+  minSpeck: 150,
+  lineSigma: 7,
+};
+
+/**
+ * The sketch-step drawing at a level of detail: "detailed" is contourDrawing
+ * on the photo; "shapes" draws on a Kuwahara-smoothed photo with a higher
+ * threshold and drops short strokes, leaving the main outlines.
+ */
+export function sketchDrawing(image: RgbaImage, detail: SketchDetail): Uint8Array {
+  return detail === "shapes"
+    ? contourDrawing(kuwahara(image, SHAPES_SMOOTHING), SHAPES_DRAWING_OPTIONS)
+    : contourDrawing(image);
 }
 
 /** Ink coverage as pencil lines in `colour` on white paper. */

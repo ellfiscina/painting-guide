@@ -7,7 +7,8 @@ import { buildPalette, paintSetKey, watercolourSet, withSwatchColours, type Swat
 import {
   clusterMeans,
   cleanRegions,
-  contourDrawing,
+  lightnessRange,
+  sketchDrawing,
   kuwahara,
   renderDrawing,
   smoothForBlocks,
@@ -31,9 +32,10 @@ import {
   type ClusterValue,
   type Borders,
   type QuantizeResult,
+  type LightnessRange,
   type RgbaImage,
 } from "@/lib/pipeline";
-import { imageCacheKey } from "./pipeline.protocol";
+import { DEFAULT_PIPELINE_SETTINGS, imageCacheKey } from "./pipeline.protocol";
 import type {
   ClusterInfo,
   PipelineRequest,
@@ -56,7 +58,7 @@ let values: Cached<ClusterValue[]> = null;
 let sketch: Cached<{ borders: Borders; shapes: number }> = null;
 let photoSmoothed: Cached<RgbaImage> = null;
 let drawing: Cached<RgbaImage> = null;
-let valueStudy: Cached<RgbaImage> = null;
+let valueStudy: Cached<{ image: RgbaImage; range: LightnessRange }> = null;
 let targets: Cached<Cluster[]> = null;
 let palette: Cached<Swatch[]> = null;
 let outlines: Cached<{ fill: string; d: string }[]> = null;
@@ -159,7 +161,14 @@ async function handle(req: PipelineRequest): Promise<PipelineResponse> {
     (ms) => (timings.swatch = ms),
   );
   const clusters = targets.value;
-  values = await stage(values, kClean, () => valueBands(clusters), (ms) => (timings.values = ms));
+  // Value study: the photo smoothed like the Clusters style (whatever style
+  // the blocks use, so Regions don't give blocky values), in five greys.
+  valueStudy = await stage(valueStudy, imageKey, () => {
+    const sm = smoothForBlocks(image!.value, DEFAULT_PIPELINE_SETTINGS.radius, DEFAULT_PIPELINE_SETTINGS.blur);
+    return { image: valueMap(sm), range: lightnessRange(sm) };
+  }, (ms) => (timings.study = ms));
+  // Dark / mid / light on the same scale as the study.
+  values = await stage(values, kClean, () => valueBands(clusters, {}, valueStudy!.value.range), (ms) => (timings.values = ms));
 
   const kSketch = `${kClean}|t${s.tolerance}|a${s.sketchAreaPercent}`;
   sketch = await stage(
@@ -178,12 +187,10 @@ async function handle(req: PipelineRequest): Promise<PipelineResponse> {
   // Pencil lines from the edges in the photo itself, for the sketch step.
   drawing = await stage(
     drawing,
-    imageKey,
-    () => renderDrawing(contourDrawing(image!.value), image!.value.width, image!.value.height),
+    `${imageKey}|${s.sketchDetail}`,
+    () => renderDrawing(sketchDrawing(image!.value, s.sketchDetail), image!.value.width, image!.value.height),
     (ms) => (timings.drawing = ms),
   );
-  // Value study: the smoothed image in five steps of grey.
-  valueStudy = await stage(valueStudy, kSmooth, () => valueMap(smoothed!.value), (ms) => (timings.study = ms));
 
   // Watercolour has no white paint: tints come from water and the paper.
   const paints = isOpaque(s.medium) ? s.paintSet : watercolourSet(s.paintSet);
@@ -246,7 +253,7 @@ async function handle(req: PipelineRequest): Promise<PipelineResponse> {
     smoothed: smoothed.value.data.slice().buffer,
     blocks: blocks.data.buffer as ArrayBuffer,
     // Copies: the cached arrays must stay usable after the transfer.
-    values: valueStudy.value.data.slice().buffer,
+    values: valueStudy.value.image.data.slice().buffer,
     drawing: drawing.value.data.slice().buffer,
     sketch: sketch.value.borders.d,
     sketchShapes: sketch.value.shapes,

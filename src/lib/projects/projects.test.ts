@@ -131,8 +131,8 @@ describe("painting files", () => {
 
   it("keeps the block style, and leaves an unknown one out", () => {
     const p = project("a", 1);
-    p.meta.settings = { ...p.meta.settings, style: "poster" };
-    expect(projectFromFile(projectToFile(p, 5), "b")!.meta.settings.style).toBe("poster");
+    p.meta.settings = { ...p.meta.settings, style: "poster", sketch: "shapes" };
+    expect(projectFromFile(projectToFile(p, 5), "b")!.meta.settings).toMatchObject({ style: "poster", sketch: "shapes" });
     const odd = JSON.parse(projectToFile(p, 5));
     odd.meta.settings.style = "mosaic";
     expect(projectFromFile(JSON.stringify(odd), "b")!.meta.settings).not.toHaveProperty("style");

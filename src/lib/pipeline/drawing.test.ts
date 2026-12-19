@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { contourDrawing, edgeFlow, renderDrawing } from "./drawing";
+import { contourDrawing, contrastScale, edgeFlow, renderDrawing, sketchDrawing } from "./drawing";
 import { gaussianBlur, blurImage } from "./blur";
 import { makeImage, pixel } from "./testUtils";
 
@@ -75,6 +75,34 @@ describe("contourDrawing", () => {
   it("is deterministic", () => {
     const img = makeImage(50, 40, (x, y) => [(x * 37 + y * 11) % 256, (x * y) % 256, (y * 53) % 256]);
     expect(contourDrawing(img)).toEqual(contourDrawing(img));
+  });
+
+  it("still draws a soft, low-contrast photo", () => {
+    const w = 60, h = 40;
+    // A faint edge, 30 grey levels apart: too weak for the fixed threshold.
+    const img = makeImage(w, h, (x) => (x < 30 ? [120, 120, 120] : [150, 150, 150]));
+    expect(contourDrawing(img, { minScale: 1 }).every((v) => v === 0)).toBe(true);
+    expect(contourDrawing(img).some((v) => v > 0)).toBe(true);
+  });
+
+  it("draws less for big shapes than for detail", () => {
+    // One big edge, plus short dark dashes (texture) on the light side.
+    const img = makeImage(80, 60, (x, y) => {
+      const dash = x > 48 && x % 10 < 2 && y % 20 < 10;
+      const g = x < 40 ? 60 : dash ? 110 : 200;
+      return [g, g, g];
+    });
+    const sum = (a: Uint8Array) => a.reduce((s, v) => s + (v > 0 ? 1 : 0), 0);
+    const shapes = sum(sketchDrawing(img, "shapes"));
+    expect(shapes).toBeGreaterThan(0);
+    expect(shapes).toBeLessThan(sum(sketchDrawing(img, "detailed")));
+  });
+
+  it("contrastScale only lowers the threshold for weak edges", () => {
+    expect(contrastScale(new Float32Array([0, 0.08, 0.1]), 0.04, 0.2)).toBe(1);
+    expect(contrastScale(new Float32Array([0, 0.01, 0.01]), 0.04, 0.2)).toBeCloseTo(0.25, 5);
+    expect(contrastScale(new Float32Array([0.0001]), 0.04, 0.2)).toBe(0.2);
+    expect(contrastScale(new Float32Array([0, -1]), 0.04, 0.2)).toBe(1);
   });
 
   it("renders ink on white paper", () => {
