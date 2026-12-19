@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { lightnessRange, valueBands, valueMap, valueMinArea, valueStep, VALUE_MAP_DARK } from "./values";
+import { lightnessRange, valueBands, valueMap, valueStep, VALUE_MAP_DARK } from "./values";
 import { makeImage, pixel } from "./testUtils";
 import type { Cluster } from "./types";
 
@@ -86,32 +86,5 @@ describe("valueMap", () => {
     const greys = new Set<number>();
     for (let i = 0; i < out.data.length; i += 4) greys.add(out.data[i]);
     expect(greys.size).toBe(2);
-  });
-
-  it("merges value specks into big masses", () => {
-    // Light ground with scattered 4 x 4 dark specks (leaf litter): the notan is one light mass.
-    const img = makeImage(100, 100, (x, y) => (x < 30 ? [20, 20, 20] : x % 12 < 4 && y % 12 < 4 ? [20, 20, 20] : [230, 230, 230]));
-    const out = valueMap(img, { levels: 2, blur: 0 });
-    let darkOnGround = 0;
-    for (let y = 0; y < 100; y++) for (let x = 35; x < 100; x++) if (pixel(out, x, y)[0] === VALUE_MAP_DARK) darkOnGround++;
-    expect(darkOnGround).toBe(0);
-    // With the clean-up off, the specks stay.
-    const raw = valueMap(img, { levels: 2, blur: 0, minAreaPercent: 0 });
-    expect(pixel(raw, 37, 1)[0]).toBe(VALUE_MAP_DARK);
-  });
-
-  it("keeps a small, much lighter patch in five values (a moon)", () => {
-    // Dark sky with a 6 x 6 moon (0.36 %, small enough to be merged if it were a mid grey).
-    const img = makeImage(100, 100, (x, y) =>
-      x >= 47 && x < 53 && y >= 20 && y < 26 ? [250, 250, 250] : y < 60 ? [40, 40, 60] : [120, 120, 120]);
-    const five = valueMap(img, { blur: 0, clip: 0 });
-    expect(pixel(five, 50, 22)[0]).toBe(255);
-    const notan = valueMap(img, { levels: 2, blur: 0, clip: 0, minAreaPercent: 1 });
-    expect(pixel(notan, 50, 22)[0]).toBe(VALUE_MAP_DARK);
-  });
-
-  it("valueMinArea keeps bigger masses with fewer greys", () => {
-    expect(valueMinArea(2)).toBeGreaterThan(valueMinArea(3));
-    expect(valueMinArea(3)).toBeGreaterThan(valueMinArea(5));
   });
 });

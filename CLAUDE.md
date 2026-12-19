@@ -1,5 +1,5 @@
 # Paint Guide
-A web app that helps beginners paint from a reference photo. The user adds a photo and lands in the Studio: one screen with four views of the picture (Photo with crop, Sketch with big shapes or details and an optional grid, Simplify as Clusters/Poster/Regions, Values in 2/3/5 greys) beside its colours, each with a mixing recipe. Tapping the picture finds its colour. Paint sets (Starter, Extended, HIMI gouache, custom) and a Watercolour switch (water instead of white) live in the header. src/lib/steps still exists for /lab only.
+A web app that helps beginners paint from a reference photo. The user adds a photo and lands in the Studio: one screen with three views of the picture (Photo with crop, Sketch with an optional grid, Simplify as Clusters/Poster/Regions) beside its colours, each with a mixing recipe. Tapping the picture finds its colour. Paint sets (Starter, Extended, HIMI gouache, custom) and a Watercolour switch (water instead of white) live in the header. src/lib/steps still exists for /lab only.
 
 ## Hard rules
 - No LLMs, AI APIs or ML models for image analysis. Classic algorithms only.

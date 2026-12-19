@@ -43,7 +43,7 @@ import { usePipeline, type Photo } from "./use-pipeline";
 
 export type { ProjectSettings };
 
-const DEFAULT_SETTINGS: ProjectSettings = { k: 10, medium: "acrylic", crop: FULL_CROP, sketch: "shapes" };
+const DEFAULT_SETTINGS: ProjectSettings = { k: 10, medium: "acrylic", crop: FULL_CROP };
 /** Changes in the studio wait this long before the pipeline runs. */
 const DEBOUNCE_MS = 300;
 /** Changes are written to the device this long after the last one. */
@@ -106,7 +106,8 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
   const pipelineSettings: PipelineSettings = useMemo(
     () => ({
       ...DEFAULT_PIPELINE_SETTINGS, ...styleSettings(settings.style ?? "clusters", settings.k), ...settings,
-      sketchDetail: settings.sketch ?? "detailed", paintSet,
+      // The Studio has one sketch, the detailed one; a saved "shapes" choice is ignored.
+      sketchDetail: "detailed", paintSet,
     }),
     [settings, paintSet],
   );

@@ -58,7 +58,7 @@ let values: Cached<ClusterValue[]> = null;
 let sketch: Cached<{ borders: Borders; shapes: number }> = null;
 let photoSmoothed: Cached<RgbaImage> = null;
 let drawing: Cached<RgbaImage> = null;
-let valueStudy: Cached<{ image: RgbaImage; two: RgbaImage; three: RgbaImage; range: LightnessRange }> = null;
+let valueStudy: Cached<{ image: RgbaImage; range: LightnessRange }> = null;
 let targets: Cached<Cluster[]> = null;
 let palette: Cached<Swatch[]> = null;
 let outlines: Cached<{ fill: string; d: string }[]> = null;
@@ -161,11 +161,12 @@ async function handle(req: PipelineRequest): Promise<PipelineResponse> {
     (ms) => (timings.swatch = ms),
   );
   const clusters = targets.value;
-  // Value studies in 5, 2 and 3 greys: the photo smoothed like the Clusters style (whatever style
-  // the blocks use, so Regions don't give blocky values), in five greys.
+  // Value study for the lab: the photo smoothed like the Clusters style (whatever style
+  // the blocks use, so Regions don't give blocky values), in five greys. Its range
+  // also sets the colours' dark / mid / light bands.
   valueStudy = await stage(valueStudy, imageKey, () => {
     const sm = smoothForBlocks(image!.value, DEFAULT_PIPELINE_SETTINGS.radius, DEFAULT_PIPELINE_SETTINGS.blur);
-    return { image: valueMap(sm), two: valueMap(sm, { levels: 2 }), three: valueMap(sm, { levels: 3 }), range: lightnessRange(sm) };
+    return { image: valueMap(sm), range: lightnessRange(sm) };
   }, (ms) => (timings.study = ms));
   // Dark / mid / light on the same scale as the study.
   values = await stage(values, kClean, () => valueBands(clusters, {}, valueStudy!.value.range), (ms) => (timings.values = ms));
@@ -254,8 +255,6 @@ async function handle(req: PipelineRequest): Promise<PipelineResponse> {
     blocks: blocks.data.buffer as ArrayBuffer,
     // Copies: the cached arrays must stay usable after the transfer.
     values: valueStudy.value.image.data.slice().buffer,
-    values2: valueStudy.value.two.data.slice().buffer,
-    values3: valueStudy.value.three.data.slice().buffer,
     drawing: drawing.value.data.slice().buffer,
     sketch: sketch.value.borders.d,
     sketchShapes: sketch.value.shapes,
@@ -276,7 +275,7 @@ self.onmessage = async (event: MessageEvent<PipelineRequest>) => {
   try {
     const res = await handle(req);
     if (res.type === "result") {
-      self.postMessage(res, [res.original, res.smoothed, res.blocks, res.values, res.values2, res.values3, res.drawing]);
+      self.postMessage(res, [res.original, res.smoothed, res.blocks, res.values, res.drawing]);
     } else {
       self.postMessage(res);
     }
