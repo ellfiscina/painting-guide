@@ -8,6 +8,15 @@ export type RgbaImage = {
   data: Uint8ClampedArray;
 };
 
+/**
+ * How the colour blocks are shaped, as the app offers it:
+ * - clusters: smooth, rounded shapes (Kuwahara and a light blur)
+ * - poster: finer detail, crisper edges (a small Kuwahara, smaller blocks)
+ * - regions: shapes follow the photo's edges (SLIC superpixels)
+ */
+export type BlockStyle = "clusters" | "poster" | "regions";
+export const BLOCK_STYLES: readonly BlockStyle[] = ["clusters", "poster", "regions"];
+
 export type Oklab = { l: number; a: number; b: number };
 
 export type Cluster = {

@@ -115,11 +115,11 @@ async function handle(req: PipelineRequest): Promise<PipelineResponse> {
   );
 
   const kSmooth =
-    s.smoother === "slic" ? `${imageKey}|slic${s.slicSize}` : `${imageKey}|r${s.radius}`;
+    s.smoother === "slic" ? `${imageKey}|slic${s.slicSize}` : `${imageKey}|r${s.radius}|b${s.blur}`;
   smoothed = await stage(
     smoothed,
     kSmooth,
-    () => (s.smoother === "slic" ? slic(image!.value, { size: s.slicSize }).image : smoothForBlocks(image!.value, s.radius)),
+    () => (s.smoother === "slic" ? slic(image!.value, { size: s.slicSize }).image : smoothForBlocks(image!.value, s.radius, s.blur)),
     (ms) => (timings.smooth = ms),
   );
 

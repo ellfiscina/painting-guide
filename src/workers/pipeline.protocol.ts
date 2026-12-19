@@ -1,5 +1,5 @@
 // Messages between the pages and pipeline.worker.ts.
-import type { Cluster } from "@/lib/pipeline/types";
+import type { BlockStyle, Cluster } from "@/lib/pipeline/types";
 import { isFullCrop, type Crop } from "@/lib/pipeline/size";
 import type { SourcePixels } from "@/lib/projects/types";
 import type { ClusterValue } from "@/lib/pipeline/values";
@@ -18,8 +18,10 @@ export type PipelineSettings = {
   bandwidth: number;
   /** Maximum number of colours, 4-16 (near-duplicates are dropped). */
   k: number;
-  /** Kuwahara radius, 2-8 (a light blur follows it). */
+  /** Kuwahara radius, 2-8. */
   radius: number;
+  /** Blur in px after the Kuwahara filter; 0 for none. */
+  blur: number;
   /** Regions below this percentage of the image are merged. */
   minAreaPercent: number;
   /** Outline simplification tolerance in px. */
@@ -49,6 +51,7 @@ export const DEFAULT_PIPELINE_SETTINGS: Omit<PipelineSettings, "paintSet" | "med
   slicSize: 12,
   bandwidth: 0.05,
   radius: 3,
+  blur: 1,
   minAreaPercent: 0.25,
   tolerance: 1.5,
   sketchAreaPercent: 1,
@@ -65,6 +68,23 @@ export const DEFAULT_PIPELINE_SETTINGS: Omit<PipelineSettings, "paintSet" | "med
 export function detailMinArea(k: number): number {
   const t = Math.max(0, Math.min(1, (k - 4) / 12));
   return Math.round(0.25 * (0.03 / 0.25) ** t * 1000) / 1000;
+}
+
+/**
+ * Pipeline settings for a block style at a Detail level (k colours, 4-16).
+ * See BlockStyle. Poster keeps blocks a third the size of the others, and
+ * regions use smaller superpixels as detail goes up.
+ */
+export function styleSettings(style: BlockStyle, k: number): Pick<PipelineSettings, "smoother" | "radius" | "blur" | "slicSize" | "minAreaPercent"> {
+  const minAreaPercent = detailMinArea(k);
+  switch (style) {
+    case "poster":
+      return { smoother: "kuwahara", radius: 2, blur: 0, slicSize: 12, minAreaPercent: Math.round((minAreaPercent / 3) * 1000) / 1000 };
+    case "regions":
+      return { smoother: "slic", radius: 3, blur: 0, slicSize: Math.round(14 - ((Math.max(4, Math.min(16, k)) - 4) / 12) * 6), minAreaPercent };
+    default:
+      return { smoother: "kuwahara", radius: 3, blur: 1, slicSize: 12, minAreaPercent };
+  }
 }
 
 export const STAGES = ["load", "smooth", "quantize", "clean", "swatch", "values", "study", "sketch", "drawing", "palette", "outlines", "steps", "render"] as const;

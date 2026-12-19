@@ -32,8 +32,8 @@ import { relocateStep, stepMark, type StepMark, type StepRename } from "@/lib/st
 import type { Crop } from "@/lib/pipeline/size";
 import {
   DEFAULT_PIPELINE_SETTINGS,
-  detailMinArea,
   ENGINE_VERSION,
+  styleSettings,
   imageCacheKey,
   type PipelineSettings,
 } from "@/workers/pipeline.protocol";
@@ -117,7 +117,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
   const paintSet = sets.current;
 
   const pipelineSettings: PipelineSettings = useMemo(
-    () => ({ ...DEFAULT_PIPELINE_SETTINGS, minAreaPercent: detailMinArea(settings.k), ...settings, paintSet }),
+    () => ({ ...DEFAULT_PIPELINE_SETTINGS, ...styleSettings(settings.style ?? "clusters", settings.k), ...settings, paintSet }),
     [settings, paintSet],
   );
   const pipeline = usePipeline(photo, pipelineSettings, DEBOUNCE_MS);

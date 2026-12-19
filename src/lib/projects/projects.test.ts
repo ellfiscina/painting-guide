@@ -129,6 +129,17 @@ describe("painting files", () => {
     expect([...new Uint8Array(back.images.photo.bytes)]).toEqual([9, 9, 9]);
   });
 
+  it("keeps the block style, and leaves an unknown one out", () => {
+    const p = project("a", 1);
+    p.meta.settings = { ...p.meta.settings, style: "poster" };
+    expect(projectFromFile(projectToFile(p, 5), "b")!.meta.settings.style).toBe("poster");
+    const odd = JSON.parse(projectToFile(p, 5));
+    odd.meta.settings.style = "mosaic";
+    expect(projectFromFile(JSON.stringify(odd), "b")!.meta.settings).not.toHaveProperty("style");
+    // Files from before styles existed still open.
+    expect(projectFromFile(projectToFile(project("a", 1), 5), "b")!.meta.settings).not.toHaveProperty("style");
+  });
+
   it("keeps a large image intact", () => {
     const p = project("a", 1);
     const big = new Uint8Array(300 * 200 * 4).map((_, i) => i % 251);
