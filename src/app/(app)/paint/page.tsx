@@ -129,8 +129,8 @@ export default function PaintPage() {
           <ValuesIcon /><span className="phone:hidden short:hidden">Values</span>
         </HoldButton>
         <HoldButton label="Hold to see the photo" on={peek === "photo"} onHold={(on) => setPeek(on ? "photo" : null)}
-          className="phone:flex-1 phone:px-4 short:flex-1 short:whitespace-nowrap short:px-3">
-          Hold to see photo
+          className="phone:flex-1 phone:px-4 short:min-w-0 short:flex-1 short:whitespace-nowrap short:px-3">
+          <span className="short:hidden">Hold to see photo</span><span className="hidden short:inline">Photo</span>
         </HoldButton>
         <button type="button" aria-label="Previous step" disabled={current === 0} onClick={() => go(current - 1)}
           className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full border border-line bg-surface disabled:opacity-35 phone:h-14 phone:w-14 short:h-14 short:w-14">
