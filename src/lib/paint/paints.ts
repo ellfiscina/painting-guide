@@ -27,23 +27,55 @@ export const STARTER_SET: PaintSet = {
   ],
 };
 
-/** The starter set plus earth colours and a green: closer to a typical student box. */
+/**
+ * A fuller acrylic palette: two blues, two reds, two yellows, a green and the
+ * earths. Pigment codes are the usual ones for these names; brands differ,
+ * so the tube's label wins (sap green is often a mix of pigments).
+ */
 export const EXTENDED_SET: PaintSet = {
   id: "extended",
-  name: "Extended set",
+  name: "Extended",
   paints: [
-    ...STARTER_SET.paints,
+    { id: "white", name: "Titanium white", hex: "#F5F5F2", pigment: "PW6" },
     { id: "lemon", name: "Lemon yellow", hex: "#F2E52E", pigment: "PY3" },
     { id: "ochre", name: "Yellow ochre", hex: "#C99A3B", pigment: "PY42" },
-    { id: "crimson", name: "Alizarin crimson", hex: "#8E1C2C", pigment: "PR83" },
+    { id: "naphthol-red", name: "Naphthol red light", hex: "#E0402F", pigment: "PR112" },
+    { id: "quinacridone-rose", name: "Quinacridone rose", hex: "#B8235A", pigment: "PV19" },
+    { id: "ultramarine", name: "Ultramarine blue", hex: "#1E2C8F", pigment: "PB29" },
+    { id: "prussian", name: "Prussian blue", hex: "#14304C", pigment: "PB27" },
+    { id: "sap-green", name: "Sap green", hex: "#3F5B22" },
     { id: "sienna", name: "Burnt sienna", hex: "#8A4A2B", pigment: "PBr7" },
-    { id: "umber", name: "Burnt umber", hex: "#4E3427", pigment: "PBr7" },
-    { id: "phthalo-green", name: "Phthalo green", hex: "#0B5D4A", pigment: "PG7" },
-    { id: "cerulean", name: "Cerulean blue", hex: "#2A7FBF", pigment: "PB36" },
+    { id: "raw-umber", name: "Raw umber", hex: "#4F4134", pigment: "PBr7" },
+    { id: "black", name: "Lamp black", hex: "#1C1C1C", pigment: "PBk6" },
   ],
 };
 
-export const BUILT_IN_SETS: PaintSet[] = [STARTER_SET, EXTENDED_SET];
+/** A HIMI gouache set. Pigment codes are not filled in yet. */
+export const HIMI_GOUACHE_SET: PaintSet = {
+  id: "himi-gouache",
+  name: "HIMI gouache",
+  paints: [
+    { id: "white", name: "Titanium white", hex: "#F5F5F2" },
+    { id: "lemon", name: "Lemon yellow", hex: "#F4E63A" },
+    { id: "medium-yellow", name: "Medium yellow", hex: "#F6C21C" },
+    { id: "earth-yellow", name: "Earth yellow", hex: "#C9A04B" },
+    { id: "ochre", name: "Ochre", hex: "#C48A2C" },
+    { id: "ponceau", name: "Ponceau", hex: "#E3342F" },
+    { id: "deep-red", name: "Deep red", hex: "#A4161A" },
+    { id: "rose", name: "Rose", hex: "#E06A8E" },
+    { id: "violet", name: "Violet", hex: "#5A2E8A" },
+    { id: "ultramarine", name: "Ultramarine", hex: "#26349C" },
+    { id: "prussian", name: "Prussian blue", hex: "#16365A" },
+    { id: "acid-blue", name: "Acid blue", hex: "#1F9FD8" },
+    { id: "jade-green", name: "Jade green", hex: "#1F9A7A" },
+    { id: "grass-green", name: "Grass green", hex: "#3E9B3A" },
+    { id: "pale-green", name: "Pale green", hex: "#A6D8A0" },
+    { id: "burnt-umber", name: "Burnt umber", hex: "#4E3427" },
+    { id: "black", name: "Black", hex: "#1C1C1C" },
+  ],
+};
+
+export const BUILT_IN_SETS: PaintSet[] = [STARTER_SET, EXTENDED_SET, HIMI_GOUACHE_SET];
 
 /** Stands in for white in watercolour: tints come from adding water, so the paper shows through. */
 export const WATER: Paint = { id: "water", name: "Water", hex: "#FFFFFF" };

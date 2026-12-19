@@ -138,6 +138,9 @@ export type PipelineResult = {
   blocks: ArrayBuffer;
   /** Value study: five flat greys from the photo's darkest to its lightest. */
   values: ArrayBuffer;
+  /** The same study in two greys (light and dark, a notan) and in three. */
+  values2: ArrayBuffer;
+  values3: ArrayBuffer;
   /** Pencil contour drawing from the photo's edges, ink on white. */
   drawing: ArrayBuffer;
   /** Sketch shapes' borders as one SVG path (stroke only); the lab compares it with `drawing`. */

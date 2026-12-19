@@ -94,7 +94,7 @@ export function HomeScreenTip() {
 
 function ShareIcon() {
   return (
-    <svg width="26" height="30" viewBox="0 0 26 30" fill="none" stroke="#C4553A" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden className="shrink-0">
+    <svg width="26" height="30" viewBox="0 0 26 30" fill="none" stroke="#7D4A86" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden className="shrink-0">
       <path d="M13 3v16M8 8l5-5 5 5" />
       <path d="M8 13H5v14h16V13h-3" />
     </svg>
@@ -112,13 +112,12 @@ function Card({ project, onOpen, onDelete, onDownload, opening, disabled }: {
     const t = setTimeout(() => setConfirm(false), 4000);
     return () => clearTimeout(t);
   }, [confirm]);
-  const of = Math.max(project.stepCount, 1);
-  const at = Math.min(project.step + 1, of);
+  const when = new Date(project.updatedAt).toLocaleDateString(undefined, { day: "numeric", month: "short" });
 
   return (
     <li className="relative w-[176px] shrink-0 phone:w-[150px]">
       <button type="button" onClick={onOpen} disabled={disabled}
-        aria-label={`${project.name}, step ${at} of ${of}`}
+        aria-label={`${project.name}, ${project.paintSet.name}, last opened ${when}`}
         className={`flex w-full flex-col gap-2 rounded-2xl border-2 bg-surface p-2 text-left transition-colors hover:border-accent ${
           opening ? "border-accent" : "border-line"}`}>
         <span className="relative block h-[96px] w-full overflow-hidden rounded-xl bg-accent-soft">
@@ -132,12 +131,7 @@ function Card({ project, onOpen, onDelete, onDownload, opening, disabled }: {
         </span>
         <span className="flex flex-col px-1 pb-1">
           <span className="truncate text-[15px] font-semibold">{project.name}</span>
-          <span className="flex items-center gap-2 text-[13px] text-muted">
-            <span className="h-1 w-12 overflow-hidden rounded-full bg-line" aria-hidden>
-              <span className="block h-full rounded-full bg-accent" style={{ width: `${(at / of) * 100}%` }} />
-            </span>
-            Step {at} of {of}
-          </span>
+          <span className="truncate text-[13px] text-muted">{when} · {project.paintSet.name}</span>
         </span>
       </button>
       <button type="button" onClick={onDownload} aria-label={`Save ${project.name} as a file`} disabled={disabled}

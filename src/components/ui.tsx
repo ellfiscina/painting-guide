@@ -64,9 +64,9 @@ export function Logo() {
   return (
     <Link href="/" className="flex min-h-12 items-center gap-3" aria-label="Paint Guide, start">
       <svg width="36" height="32" viewBox="0 0 36 32" aria-hidden>
-        <circle cx="10" cy="22" r="9" fill="#5A7FA6" />
-        <circle cx="26" cy="22" r="9" fill="#E8B04A" style={{ mixBlendMode: "multiply" }} />
-        <circle cx="18" cy="10" r="9" fill="#C4553A" style={{ mixBlendMode: "multiply" }} />
+        <circle cx="10" cy="22" r="9" fill="#9DB396" />
+        <circle cx="26" cy="22" r="9" fill="#E2A0B8" style={{ mixBlendMode: "multiply" }} />
+        <circle cx="18" cy="10" r="9" fill="#7D4A86" style={{ mixBlendMode: "multiply" }} />
       </svg>
       <span className="font-heading text-[22px]">Paint Guide</span>
     </Link>
@@ -98,8 +98,8 @@ export const Check = () => (
 export function PencilIcon({ size = 24 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden>
-      <path d="M5 19L19 5" stroke="#2A2420" strokeWidth="2.2" strokeLinecap="round" />
-      <circle cx="5" cy="19" r="2.2" fill="#2A2420" />
+      <path d="M5 19L19 5" stroke="#25302A" strokeWidth="2.2" strokeLinecap="round" />
+      <circle cx="5" cy="19" r="2.2" fill="#25302A" />
     </svg>
   );
 }

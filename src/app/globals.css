@@ -10,13 +10,16 @@
 @custom-variant short (@media (max-height: 540px) and (min-width: 640px));
 
 @theme {
-  --color-background: #f5f0e8;
-  --color-surface: #fffdf9;
-  --color-ink: #2a2420;
-  --color-muted: #7a6f66;
-  --color-line: #e3dacd;
-  --color-accent: #c4553a;
-  --color-accent-soft: #f3ddd4;
+  /* Sage & plum: near-neutral grounds, so they don't tint the photo's colours. */
+  --color-background: #f2f4f0;
+  --color-surface: #fcfdfb;
+  --color-ink: #25302a;
+  --color-muted: #5f6b63;
+  --color-line: #dce3d8;
+  --color-tray: #e3eadf;
+  --color-accent: #7d4a86;
+  --color-accent-soft: #eedff0;
+  --color-sage: #9db396;
 
   --font-heading: var(--font-fraunces);
   --font-sans: var(--font-dm-sans);
@@ -115,7 +118,7 @@ h3 {
   user-select: none;
 }
 
-/* Printing /palette: plain paper, colours as on screen. */
+/* Printing the palette from the studio: plain paper, colours as on screen. */
 @media print {
   @page {
     margin: 14mm;
