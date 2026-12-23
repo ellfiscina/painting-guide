@@ -19,7 +19,7 @@ export const metadata: Metadata = {
   description: "Paint from a reference photo: the sketch, the colours and how to mix them.",
   // Added to the iPad home screen, it opens full screen like an app.
   appleWebApp: { capable: true, title: "Paint Guide", statusBarStyle: "default" },
-  // Devices keep the first icon they fetch: give the file a new name when the art changes.
+  // A home screen shortcut keeps the icon it was added with. New art gets a new file name, so no cached copy is used.
   icons: { apple: "/icons/apple-touch-icon-plum.png" },
 };
 

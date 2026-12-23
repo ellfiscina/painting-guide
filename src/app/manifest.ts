@@ -19,7 +19,8 @@ export default function manifest(): MetadataRoute.Manifest {
     icons: [
       { src: "/icons/icon-plum-192.png", sizes: "192x192", type: "image/png" },
       { src: "/icons/icon-plum-512.png", sizes: "512x512", type: "image/png" },
-      { src: "/icons/icon-plum-maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
+      // The logo stays inside the middle 80 % that Android keeps, so the same art works masked.
+      { src: "/icons/icon-plum-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
     ],
   };
 }
