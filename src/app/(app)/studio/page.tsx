@@ -6,6 +6,7 @@ import { BLOCK_STYLES, type BlockStyle } from "@/lib/pipeline/types";
 import { highlightLayers, isOpaque, swatchNames } from "@/lib/steps";
 import { PaintDot, RecipeDots } from "@/components/paints";
 import { PaintsSheet, PaintsChip } from "@/components/paints-sheet";
+import { afterStep, type ColourStep } from "@/components/colour-steps";
 import { PhotoCrop } from "@/components/photo-crop";
 import { PrintPalette } from "@/components/print-palette";
 import { useProjectWithPhoto } from "@/components/project";
@@ -35,10 +36,16 @@ const HIGHLIGHT = { accent: THEME.accent, line: THEME.ink };
 const K_STEP = 2;
 const K_MIN = 4;
 const K_MAX = 16;
+const K_RANGE = { min: K_MIN, max: K_MAX, step: K_STEP };
 
 export default function StudioPage() {
   const project = useProjectWithPhoto();
-  const result = project?.pipeline.result ?? null;
+  const live = project?.pipeline.result ?? null;
+  /** A − or + press still looking for a k with fewer or more colours; the old result shows meanwhile. */
+  const [step, setStep] = useState<(ColourStep & { ctx: string; held: NonNullable<typeof live> }) | null>(null);
+  /** Where − or + found no k that changes the count, per photo, crop and style. */
+  const [limits, setLimits] = useState<{ ctx: string; dir: 1 | -1; k: number }[]>([]);
+  const result = step?.held ?? live;
   const [view, setView] = useState<View>("simplify");
   const [grid, setGrid] = useState<Grid>(0);
   const [cropping, setCropping] = useState(false);
@@ -68,6 +75,28 @@ export default function StudioPage() {
   }, [engaged, fresh, unsaved, saveProject]);
   useWakeLock(engaged || project?.saveState.kind === "saved");
 
+  // The colour count only depends on the photo, its crop and the style.
+  const ctx = `${project?.photo?.key}|${JSON.stringify(project?.settings.crop)}|${project?.settings.style ?? "clusters"}`;
+  const kNow = project?.settings.k;
+  const liveCount = live?.palette.length ?? 0;
+  const failed = !!project?.pipeline.error;
+  const setK = project?.setSettings;
+  useEffect(() => {
+    if (!step || !setK || kNow === undefined) return;
+    /* eslint-disable react-hooks/set-state-in-effect -- each result decides the next k */
+    if (step.ctx !== ctx || failed) { setStep(null); return; }
+    if (!fresh || (!step.reverting && kNow === step.fromK)) return;
+    const out = afterStep(step, kNow, liveCount, K_RANGE);
+    if (out.kind === "done") setStep(null);
+    else if (out.kind === "next") setK({ k: out.k });
+    else {
+      setLimits((l) => [...l, { ctx: step.ctx, dir: step.dir, k: step.fromK }]);
+      setStep({ ...step, reverting: true });
+      setK({ k: out.k });
+    }
+    /* eslint-enable react-hooks/set-state-in-effect */
+  }, [step, ctx, failed, fresh, kNow, liveCount, setK]);
+
   const medium = project?.settings.medium ?? "acrylic";
   const current = project?.sets.current;
   // Recipes for watercolour use water in place of white (the worker does the same).
@@ -91,8 +120,15 @@ export default function StudioPage() {
   if (!project) return null;
   const { settings, pipeline } = project;
   const setSettings: typeof project.setSettings = (patch) => { engage(); project.setSettings(patch); };
-  const working = pipeline.busy || !pipeline.fresh;
+  const working = pipeline.busy || !pipeline.fresh || step !== null;
   const k = settings.k;
+  const limited = (dir: 1 | -1) => limits.some((l) => l.ctx === ctx && l.dir === dir && (dir > 0 ? k >= l.k : k <= l.k));
+  const press = (dir: 1 | -1) => {
+    if (!live || working) return;
+    engage();
+    setStep({ dir, fromK: k, fromCount: live.palette.length, reverting: false, ctx, held: live });
+    project.setSettings({ k: k + dir * K_STEP });
+  };
 
   // The zoom captures the pointer, so clicks land on the viewport: find the
   // point in the picture from its box. A press that moved was a pan, not a tap.
@@ -211,8 +247,8 @@ export default function StudioPage() {
               <h2 className="text-[22px]">Colours</h2>
               <span className="text-[14px] text-muted">{palette.length || ""}</span>
               <div className="ml-auto flex items-center gap-1">
-                <RoundButton label="Fewer colours" disabled={k <= K_MIN} onClick={() => setSettings({ k: Math.max(K_MIN, k - K_STEP) })}>−</RoundButton>
-                <RoundButton label="More colours" disabled={k >= K_MAX} onClick={() => setSettings({ k: Math.min(K_MAX, k + K_STEP) })}>+</RoundButton>
+                <RoundButton label="Fewer colours" disabled={k <= K_MIN || limited(-1) || working} onClick={() => press(-1)}>−</RoundButton>
+                <RoundButton label="More colours" disabled={k >= K_MAX || limited(1) || working} onClick={() => press(1)}>+</RoundButton>
               </div>
             </div>
             <ul className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-2.5 pb-3 phone:overflow-visible">
