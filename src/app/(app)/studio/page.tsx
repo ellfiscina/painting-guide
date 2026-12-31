@@ -29,9 +29,15 @@ const HINT: Record<View, string> = {
   sketch: "Draw the main lines first, lightly",
   simplify: "Flat colour shapes, like a first layer",
 };
-/** The picked colour's outline in the app's plum; other shapes edged in ink. */
-const HIGHLIGHT = { accent: THEME.accent, line: THEME.ink };
-/** Colours (k) go up and down in steps of this. */
+/**
+ * The picked colour's outline in the app's plum. Other shapes are only faded:
+ * the picture has hundreds of small tone shapes, and edging each in ink
+ * turned it into a scribble.
+ */
+const HIGHLIGHT = { accent: THEME.accent, line: THEME.ink, lineWidth: 0, width: 2, pickedOnly: true };
+/** How much of the other colours shows while one is picked (as in highlightLayers). */
+const DIM = 0.3;
+/** Mixes (the project's k) go up and down in steps of this. */
 const K_STEP = 2;
 const K_MIN = 4;
 const K_MAX = 16;
@@ -79,6 +85,15 @@ export default function StudioPage() {
   const byArea = useMemo(() => palette.slice().sort((a, b) => b.count - a.count || a.id.localeCompare(b.id)), [palette]);
   const total = palette.reduce((n, s) => n + s.count, 0) || 1;
   const blocks = useMemo(() => (result ? new Uint8ClampedArray(result.blocks) : null), [result]);
+  /** Each tone in the picture with the mix it belongs to, for taps. */
+  const tones = useMemo(() => {
+    const mixOf = new Map<number, string>();
+    for (const s of palette) for (const c of s.clusters) mixOf.set(c, s.id);
+    return (result?.clusters ?? []).flatMap((c) => {
+      const id = mixOf.get(c.index);
+      return id ? [{ id, hex: c.hex }] : [];
+    });
+  }, [result, palette]);
 
   const selectedId = project?.selected && palette.some((s) => s.id === project.selected) ? project.selected : null;
   const highlight = useMemo(
@@ -93,6 +108,7 @@ export default function StudioPage() {
   const setSettings: typeof project.setSettings = (patch) => { engage(); project.setSettings(patch); };
   const working = pipeline.busy || !pipeline.fresh;
   const k = settings.k;
+  const shown = palette.length;
 
   // The zoom captures the pointer, so clicks land on the viewport: find the
   // point in the picture from its box. A press that moved was a pan, not a tap.
@@ -105,7 +121,7 @@ export default function StudioPage() {
     if (from && Math.hypot(e.clientX - from.x, e.clientY - from.y) > 8) return;
     const x = ((from?.x ?? e.clientX) - r.left) / r.width;
     const y = ((from?.y ?? e.clientY) - r.top) / r.height;
-    const id = swatchAt(blocks, result.width, result.height, x, y, palette);
+    const id = swatchAt(blocks, result.width, result.height, x, y, tones);
     if (!id) return;
     engage();
     project.select(id);
@@ -124,7 +140,15 @@ export default function StudioPage() {
     if (peek) picture = raster(result.original);
     else if (view === "photo") picture = raster(result.original);
     else if (view === "sketch") picture = raster(result.drawing);
-    else picture = highlight ? <SceneSvg scene={highlight} /> : raster(result.blocks);
+    // The blocks stay pixels; a picked mix is drawn on top as shapes, over a
+    // paper wash that fades the rest.
+    else picture = highlight ? (
+      <>
+        {raster(result.blocks)}
+        <div className="absolute inset-0 bg-white" style={{ opacity: 1 - DIM }} />
+        <SceneSvg scene={highlight} className="absolute inset-0" />
+      </>
+    ) : raster(result.blocks);
   }
   const marker = point && point.id === selectedId ? point : null;
 
@@ -211,8 +235,12 @@ export default function StudioPage() {
               <h2 className="text-[22px]">Colours</h2>
               <span className="text-[14px] text-muted">{palette.length || ""}</span>
               <div className="ml-auto flex items-center gap-1">
-                <RoundButton label="Fewer colours" disabled={k <= K_MIN} onClick={() => setSettings({ k: Math.max(K_MIN, k - K_STEP) })}>−</RoundButton>
-                <RoundButton label="More colours" disabled={k >= K_MAX} onClick={() => setSettings({ k: Math.min(K_MAX, k + K_STEP) })}>+</RoundButton>
+                {/* Tones are grouped into at most k mixes: + is off once every distinct
+                    mix shows, and − always starts from the count shown. */}
+                <RoundButton label="Fewer colours" disabled={working || Math.min(k, shown) <= K_MIN}
+                  onClick={() => setSettings({ k: Math.max(K_MIN, Math.min(k, shown) - K_STEP) })}>−</RoundButton>
+                <RoundButton label="More colours" disabled={working || k >= K_MAX || shown >= (result?.maxMixes ?? 0)}
+                  onClick={() => setSettings({ k: Math.min(K_MAX, k + K_STEP) })}>+</RoundButton>
               </div>
             </div>
             <ul className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-2.5 pb-3 phone:overflow-visible">

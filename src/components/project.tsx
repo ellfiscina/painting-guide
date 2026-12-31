@@ -105,7 +105,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
 
   const pipelineSettings: PipelineSettings = useMemo(
     () => ({
-      ...DEFAULT_PIPELINE_SETTINGS, ...styleSettings(settings.style ?? "clusters", settings.k), ...settings,
+      ...DEFAULT_PIPELINE_SETTINGS, ...settings, ...styleSettings(settings.style ?? "clusters", settings.k),
       paintSet,
     }),
     [settings, paintSet],

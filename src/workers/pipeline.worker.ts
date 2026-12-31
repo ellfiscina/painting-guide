@@ -3,7 +3,7 @@
 // Each stage's output is cached against the settings it depends on, so moving
 // one slider only re-runs that stage and the ones after it.
 
-import { buildPalette, paintSetKey, watercolourSet, withSwatchColours, type Swatch } from "@/lib/paint";
+import { buildPalette, groupClusters, paintSetKey, watercolourSet, withSwatchColours, type Swatch } from "@/lib/paint";
 import {
   clusterMeans,
   cleanRegions,
@@ -126,14 +126,14 @@ async function handle(req: PipelineRequest): Promise<PipelineResponse> {
   );
 
   const kQuant =
-    s.palette === "meanshift" ? `${kSmooth}|ms${s.bandwidth}|k${s.k}` : `${kSmooth}|k${s.k}|s${s.seed}`;
+    s.palette === "meanshift" ? `${kSmooth}|ms${s.bandwidth}|k${s.k}` : `${kSmooth}|k${s.k}|s${s.seed}|sep${s.separation ?? ""}`;
   quantized = await stage(
     quantized,
     kQuant,
     () =>
       s.palette === "meanshift"
         ? meanShift(smoothed!.value, { bandwidth: s.bandwidth, maxColours: s.k })
-        : quantize(smoothed!.value, s.k, s.seed),
+        : quantize(smoothed!.value, s.k, s.seed, s.separation === undefined ? {} : { minSeparation: s.separation }),
     (ms) => (timings.quantize = ms),
   );
 
@@ -195,11 +195,11 @@ async function handle(req: PipelineRequest): Promise<PipelineResponse> {
 
   // Watercolour has no white paint: tints come from water and the paper.
   const paints = isOpaque(s.medium) ? s.paintSet : watercolourSet(s.paintSet);
-  const kPalette = `${kClean}|${paintSetKey(paints)}`;
+  const kPalette = `${kClean}|${paintSetKey(paints)}|x${s.mixes ?? ""}`;
   palette = await stage(
     palette,
     kPalette,
-    () => buildPalette(clusters, paints),
+    () => buildPalette(clusters, paints, s.mixes === undefined ? {} : { maxSwatches: s.mixes }),
     (ms) => (timings.palette = ms),
   );
 
@@ -229,8 +229,9 @@ async function handle(req: PipelineRequest): Promise<PipelineResponse> {
   );
 
   const tr = performance.now();
-  // Merged clusters share one swatch, so blocks show exactly the palette.
-  const painted = withSwatchColours(clusters, palette.value);
+  // Merged clusters share one swatch, so blocks show exactly the palette;
+  // with mixes, the picture keeps every tone and only the list is grouped.
+  const painted = s.mixes === undefined ? withSwatchColours(clusters, palette.value) : clusters;
   const swatchOf = new Map<number, string>();
   for (const sw of palette.value) for (const ci of sw.clusters) swatchOf.set(ci, sw.id);
   const blocks = renderClusters(c.labels, c.width, c.height, painted);
@@ -261,6 +262,7 @@ async function handle(req: PipelineRequest): Promise<PipelineResponse> {
     clusters: info,
     palette: palette.value,
     regionCount: c.regions.length,
+    maxMixes: groupClusters(clusters).length,
     steps: steps.value,
     layers,
     timings,
