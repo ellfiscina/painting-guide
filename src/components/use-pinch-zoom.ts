@@ -13,8 +13,13 @@ const TAP_SLOP = 8;
  * Double-tap (or double-click) resets; on a picture at full size it zooms
  * in 2.5x where tapped. Ctrl/trackpad-pinch wheel zooms on desktop. The
  * transform is written straight to the element, so React doesn't re-render.
+ *
+ * With `oneFinger` off, drags and double taps are left to someone else (the
+ * eyedropper): only two fingers and the wheel move the picture.
  */
-export function usePinchZoom() {
+export function usePinchZoom({ oneFinger = true }: { oneFinger?: boolean } = {}) {
+  const single = useRef(oneFinger);
+  useEffect(() => { single.current = oneFinger; }, [oneFinger]);
   const viewport = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
   const view = useRef<View>(IDENTITY);
@@ -78,7 +83,7 @@ export function usePinchZoom() {
         const dx = a.x - start.a.x;
         const dy = a.y - start.a.y;
         if (Math.hypot(dx, dy) > TAP_SLOP) moved = true;
-        if (view.current.scale > 1) apply(pan(start.view, dx, dy, w, h), true);
+        if (single.current && view.current.scale > 1) apply(pan(start.view, dx, dy, w, h), true);
       }
     };
     const up = (e: PointerEvent) => {
@@ -87,7 +92,8 @@ export function usePinchZoom() {
       const wasSingle = pointers.size === 1;
       pointers.delete(e.pointerId);
       restart();
-      if (!wasSingle || moved || e.pointerType === "mouse" || e.type === "pointercancel") return;
+      if (!single.current) lastTap = null;
+      if (!single.current || !wasSingle || moved || e.pointerType === "mouse" || e.type === "pointercancel") return;
       const now = performance.now();
       if (lastTap && now - lastTap.t < DOUBLE_TAP_MS && Math.hypot(p.x - lastTap.p.x, p.y - lastTap.p.y) < DOUBLE_TAP_PX) {
         lastTap = null;
@@ -96,7 +102,7 @@ export function usePinchZoom() {
         lastTap = { t: now, p };
       }
     };
-    const dbl = (e: MouseEvent) => toggle(local(e));
+    const dbl = (e: MouseEvent) => { if (single.current) toggle(local(e)); };
     const wheel = (e: WheelEvent) => {
       e.preventDefault();
       const { w, h } = size();

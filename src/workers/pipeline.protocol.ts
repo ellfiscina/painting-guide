@@ -3,7 +3,7 @@ import type { BlockStyle, Cluster } from "@/lib/pipeline/types";
 import { isFullCrop, type Crop } from "@/lib/pipeline/size";
 import type { SourcePixels } from "@/lib/projects/types";
 import type { ClusterValue } from "@/lib/pipeline/values";
-import type { PaintSet, Swatch } from "@/lib/paint";
+import type { PaintSet, Recipe, Swatch } from "@/lib/paint";
 import type { LayerRegion, Medium, Step } from "@/lib/steps";
 
 export type Smoother = "kuwahara" | "slic";
@@ -158,6 +158,11 @@ export type PipelineError = {
   needsFile?: boolean;
   message: string;
 };
+
+/** Asks for the recipe of one colour (the eyedropper). Pass the watercolour set for watercolour. */
+export type RecipeRequest = { type: "recipe"; requestId: number; hex: string; paintSet: PaintSet };
+/** `recipe` is null when the search failed. */
+export type RecipeResponse = { type: "recipe"; requestId: number; recipe: Recipe | null };
 
 export type PipelineResponse = PipelineResult | PipelineError;
 

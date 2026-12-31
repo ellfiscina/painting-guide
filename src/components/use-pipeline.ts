@@ -6,7 +6,10 @@ import type {
   PipelineResponse,
   PipelineResult,
   PipelineSettings,
+  RecipeRequest,
+  RecipeResponse,
 } from "@/workers/pipeline.protocol";
+import type { PaintSet, Recipe } from "@/lib/paint";
 import type { SourcePixels } from "@/lib/projects/types";
 
 /**
@@ -42,6 +45,8 @@ export function usePipeline(photo: Photo | null, settings: PipelineSettings, deb
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const restart = useRef<() => void>(() => {});
   const startRef = useRef<() => void>(() => {});
+  /** Recipes asked for and not answered yet, by request id. */
+  const asked = useRef(new Map<number, (recipe: Recipe | null) => void>());
 
   const send = useCallback((req: PipelineRequest) => {
     if (!workerRef.current) startRef.current();
@@ -72,14 +77,21 @@ export function usePipeline(photo: Photo | null, settings: PipelineSettings, deb
       else setBusy(false);
     };
     // The worker starts with the first run, so a page without a photo costs nothing.
+    const waiting = asked.current;
     const start = () => {
+      // Recipes asked of a worker that is gone never get an answer.
+      waiting.forEach((answer) => answer(null));
       const worker = new Worker(new URL("../workers/pipeline.worker.ts", import.meta.url), {
         type: "module",
       });
       workerRef.current = worker;
       workerHas.current = null;
-      worker.onmessage = (e: MessageEvent<PipelineResponse>) => {
+      worker.onmessage = (e: MessageEvent<PipelineResponse | RecipeResponse>) => {
         const res = e.data;
+        if (res.type === "recipe") {
+          asked.current.get(res.requestId)?.(res.recipe);
+          return;
+        }
         const sent = inFlight.current;
         inFlight.current = null;
         if (res.type === "result") {
@@ -111,6 +123,7 @@ export function usePipeline(photo: Photo | null, settings: PipelineSettings, deb
     };
     return () => {
       if (timer.current) clearTimeout(timer.current);
+      waiting.forEach((answer) => answer(null));
       workerRef.current?.terminate();
       workerRef.current = null;
       inFlight.current = null;
@@ -127,7 +140,32 @@ export function usePipeline(photo: Photo | null, settings: PipelineSettings, deb
     return () => clearTimeout(t);
   }, [photo, settings, send, debounceMs]);
 
+  /** The recipe for one colour, found in the worker; null when it could not be found. */
+  const askRecipe = useCallback((hex: string, paintSet: PaintSet): Promise<Recipe | null> => {
+    if (!workerRef.current) startRef.current();
+    const worker = workerRef.current;
+    if (!worker) return Promise.resolve(null);
+    const requestId = nextId.current++;
+    return new Promise((resolve) => {
+      const done = (recipe: Recipe | null) => {
+        clearTimeout(limit);
+        asked.current.delete(requestId);
+        resolve(recipe);
+      };
+      // No answer and no run to blame: the worker died, so start a new one.
+      const limit = setTimeout(() => {
+        if (worker === workerRef.current && !inFlight.current) {
+          worker.terminate();
+          startRef.current();
+        }
+        done(null);
+      }, WORKER_TIMEOUT_MS);
+      asked.current.set(requestId, done);
+      worker.postMessage({ type: "recipe", requestId, hex, paintSet } satisfies RecipeRequest);
+    });
+  }, []);
+
   /** The result belongs to the current photo (it may lag behind the settings). */
   const current = photo && result?.imageKey === photo.key ? result : null;
-  return { result: current, busy, error, fresh: current !== null && doneFor === settings };
+  return { result: current, busy, error, askRecipe, fresh: current !== null && doneFor === settings };
 }
