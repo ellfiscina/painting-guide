@@ -11,6 +11,8 @@ export type Pick = { x: number; y: number; hex: string };
 const ACROSS = 21;
 const CELL = 6;
 const VIEW = ACROSS * CELL;
+/** How far past the photo's edge (px) a finger still reads the edge; further off lets go of the pick. */
+const EDGE = 24;
 /** Width of the ring that shows the colour being read. */
 const RING = 12;
 const SIZE = VIEW + 2 * RING;
@@ -20,7 +22,8 @@ type Aim = Pick & { left: number; top: number };
 /**
  * Picks a colour from the photo in `viewport`: press, slide to the exact
  * spot with a magnifier beside the finger, let go. A second finger turns the
- * press into a pinch (usePinchZoom, with `oneFinger` off) and picks nothing.
+ * press into a pinch (usePinchZoom, with `oneFinger` off) and picks nothing;
+ * neither does letting go well off the photo.
  * Draws only the magnifier; `picture` is the photo's box, moved by the zoom.
  */
 export function Eyedropper({ viewport, picture, original, width, height, onPick }: {
@@ -38,9 +41,17 @@ export function Eyedropper({ viewport, picture, original, width, height, onPick 
     const el = viewport.current;
     if (!el) return;
     const down = new Set<number>();
+    /** The press that is picking; it goes on when the finger comes back onto the photo. */
+    let pressing: number | null = null;
     let current: Aim | null = null;
     const show = (a: Aim | null) => { current = a; setAim(a); };
 
+    /** Whether a pointer is on the photo, give or take `slack` px. */
+    const onPhoto = (e: PointerEvent, slack: number) => {
+      const r = picture.current?.getBoundingClientRect();
+      return !!r && e.clientX >= r.left - slack && e.clientX <= r.right + slack && e.clientY >= r.top - slack && e.clientY <= r.bottom + slack;
+    };
+    const stop = () => { pressing = null; show(null); };
     const read = (e: PointerEvent): Aim | null => {
       const r = picture.current?.getBoundingClientRect();
       const v = el.getBoundingClientRect();
@@ -54,23 +65,23 @@ export function Eyedropper({ viewport, picture, original, width, height, onPick 
     const onDown = (e: PointerEvent) => {
       if (e.pointerType === "mouse" && e.button !== 0) return;
       down.add(e.pointerId);
-      if (down.size > 1) return show(null);
-      const r = picture.current?.getBoundingClientRect();
-      const on = r && e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
-      show(on ? read(e) : null);
+      if (down.size > 1 || !onPhoto(e, 0)) return stop();
+      pressing = e.pointerId;
+      show(read(e));
     };
     const onMove = (e: PointerEvent) => {
-      if (current && down.has(e.pointerId)) show(read(e));
+      if (pressing === e.pointerId) show(onPhoto(e, EDGE) ? read(e) : null);
     };
     const onUp = (e: PointerEvent) => {
-      if (!down.delete(e.pointerId) || !current) return;
+      if (!down.delete(e.pointerId) || pressing !== e.pointerId) return;
+      if (!current) return stop();
       // The spot the magnifier last showed: lifting a finger often rolls it a little.
       const { x, y, hex } = current;
-      show(null);
+      stop();
       picked.current({ x, y, hex });
     };
     const onCancel = (e: PointerEvent) => {
-      if (down.delete(e.pointerId)) show(null);
+      if (down.delete(e.pointerId)) stop();
     };
     el.addEventListener("pointerdown", onDown);
     el.addEventListener("pointermove", onMove);

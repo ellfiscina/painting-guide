@@ -249,6 +249,7 @@ async function handle(req: PipelineRequest): Promise<PipelineResponse> {
     type: "result",
     requestId: req.requestId,
     imageKey: req.imageKey,
+    pixelsKey: imageKey,
     width: c.width,
     height: c.height,
     // Copies: the cached arrays must stay usable after the transfer.

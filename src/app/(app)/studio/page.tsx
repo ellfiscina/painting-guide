@@ -103,6 +103,8 @@ export default function StudioPage() {
   const k = settings.k;
 
   const pixelsKey = imageCacheKey(project.photo.key, settings.crop);
+  // Picking only reads the photo, so it goes on while colours or paints are worked out again.
+  const canPick = view === "pick" && result?.pixelsKey === pixelsKey;
   const pickedHere = picked?.from === pixelsKey ? picked : null;
 
   // The zoom captures the pointer, so clicks land on the viewport: find the
@@ -208,14 +210,14 @@ export default function StudioPage() {
                   <PhotoCrop url={project.photoUrl} crop={settings.crop} editable onCrop={(crop) => setSettings({ crop })} />
                 </div>
               )}
-              {view === "pick" && result && pipeline.fresh && (
+              {canPick && result && (
                 <Eyedropper viewport={viewport} picture={pictureBox} original={result.original} width={result.width} height={result.height}
                   onPick={(p) => { engage(); setPicked({ ...p, from: pixelsKey }); }} />
               )}
               {!cropping && result && view !== "pick" && (
                 <HoldButton on={peek} onHold={setPeek} />
               )}
-              <Working show={(!result || working) && !pipeline.error} />
+              <Working show={(!result || working) && !canPick && !pipeline.error} />
               <PipelineError busy={pipeline.busy} error={pipeline.error} />
             </div>
           </section>

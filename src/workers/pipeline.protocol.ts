@@ -126,6 +126,8 @@ export type PipelineResult = {
   type: "result";
   requestId: number;
   imageKey: string;
+  /** The photo and crop these pixels are from (imageCacheKey). */
+  pixelsKey: string;
   width: number;
   height: number;
   /** RGBA buffers, width * height * 4 bytes each. */

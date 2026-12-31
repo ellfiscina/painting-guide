@@ -1,4 +1,5 @@
-import { oklabToRgb, rgbToOklab } from "./colour";
+import { oklabDist2, rgbToOklab } from "./colour";
+import type { Oklab } from "./types";
 
 /** Radius in image px of the round spot the eyedropper reads: 3 at 600 px, never under 1. */
 export function sampleRadius(width: number, height: number): number {
@@ -12,36 +13,37 @@ export function pixelAt(width: number, height: number, x: number, y: number): { 
 }
 
 /**
- * The colour of a small round spot of a photo, as #RRGGBB: the median of its
- * pixels in OKLab, channel by channel. One pixel can be noise. An average
- * would mix the two sides of an edge into a colour that is in neither; the
- * median stays with the side that fills most of the spot.
+ * The colour of a small round spot of a photo, as #RRGGBB: the pixel
+ * most like all the others (their medoid in OKLab). One pixel can be noise.
+ * An average would mix the two sides of an edge into a colour that is in
+ * neither; this is always a colour in the photo, from the side that fills
+ * most of the spot.
  */
 export function sampleColour(
   data: Uint8ClampedArray, width: number, height: number, x: number, y: number,
   radius = sampleRadius(width, height),
 ): string {
   const { px, py } = pixelAt(width, height, x, y);
-  const L: number[] = [];
-  const A: number[] = [];
-  const B: number[] = [];
+  const spot: { at: number; lab: Oklab }[] = [];
   for (let dy = -radius; dy <= radius; dy++) {
     for (let dx = -radius; dx <= radius; dx++) {
       const qx = px + dx;
       const qy = py + dy;
       if (dx * dx + dy * dy > radius * radius || qx < 0 || qy < 0 || qx >= width || qy >= height) continue;
       const i = (qy * width + qx) * 4;
-      const c = rgbToOklab(data[i], data[i + 1], data[i + 2]);
-      L.push(c.l);
-      A.push(c.a);
-      B.push(c.b);
+      spot.push({ at: i, lab: rgbToOklab(data[i], data[i + 1], data[i + 2]) });
     }
   }
-  return oklabToRgb({ l: median(L), a: median(A), b: median(B) }).hex.toUpperCase();
-}
-
-function median(v: number[]): number {
-  v.sort((p, q) => p - q);
-  const m = v.length >> 1;
-  return v.length % 2 ? v[m] : (v[m - 1] + v[m]) / 2;
+  let best = spot[0];
+  let least = Infinity;
+  for (const p of spot) {
+    let sum = 0;
+    for (const q of spot) sum += Math.sqrt(oklabDist2(p.lab, q.lab));
+    if (sum < least) {
+      least = sum;
+      best = p;
+    }
+  }
+  const rgb = data.subarray(best.at, best.at + 3);
+  return `#${Array.from(rgb, (v) => v.toString(16).padStart(2, "0")).join("")}`.toUpperCase();
 }

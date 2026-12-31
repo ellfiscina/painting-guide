@@ -25,6 +25,12 @@ describe("sampleColour", () => {
     expect(sampleColour(d, 20, 20, 10 / 20, 0.5, 3)).toBe("#1E3CC8");
   });
 
+  it("gives a colour that is in the photo where three meet", () => {
+    const three: Rgb[] = [[220, 40, 40], [40, 200, 60], [50, 60, 220]];
+    const d = image(21, 21, (x, y) => three[y < 10 ? 0 : x < 10 ? 1 : 2]);
+    expect(["#DC2828", "#28C83C", "#323CDC"]).toContain(sampleColour(d, 21, 21, 0.5, 0.5, 3));
+  });
+
   it("works in corners and for points past the edge", () => {
     const d = image(10, 10, (x) => (x < 5 ? [0, 0, 0] : [255, 255, 255]));
     expect(sampleColour(d, 10, 10, 0, 0, 3)).toBe("#000000");
