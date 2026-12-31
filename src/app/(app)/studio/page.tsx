@@ -6,7 +6,6 @@ import { BLOCK_STYLES, type BlockStyle } from "@/lib/pipeline/types";
 import { highlightLayers, isOpaque, swatchNames } from "@/lib/steps";
 import { PaintDot, RecipeDots } from "@/components/paints";
 import { PaintsSheet, PaintsChip } from "@/components/paints-sheet";
-import { afterStep, type ColourStep } from "@/components/colour-steps";
 import { PhotoCrop } from "@/components/photo-crop";
 import { PrintPalette } from "@/components/print-palette";
 import { useProjectWithPhoto } from "@/components/project";
@@ -30,22 +29,20 @@ const HINT: Record<View, string> = {
   sketch: "Draw the main lines first, lightly",
   simplify: "Flat colour shapes, like a first layer",
 };
-/** The picked colour's outline in the app's plum; other shapes edged in ink. */
-const HIGHLIGHT = { accent: THEME.accent, line: THEME.ink };
-/** Colours (k) go up and down in steps of this. */
+/**
+ * The picked colour's outline in the app's plum. Other shapes are only faded:
+ * the picture has hundreds of small tone shapes, and edging each in ink
+ * turned it into a scribble.
+ */
+const HIGHLIGHT = { accent: THEME.accent, line: THEME.ink, lineWidth: 0, width: 2 };
+/** Mixes (the project's k) go up and down in steps of this. */
 const K_STEP = 2;
 const K_MIN = 4;
 const K_MAX = 16;
-const K_RANGE = { min: K_MIN, max: K_MAX, step: K_STEP };
 
 export default function StudioPage() {
   const project = useProjectWithPhoto();
-  const live = project?.pipeline.result ?? null;
-  /** A − or + press still looking for a k with fewer or more colours; the old result shows meanwhile. */
-  const [step, setStep] = useState<(ColourStep & { ctx: string; held: NonNullable<typeof live> }) | null>(null);
-  /** Where − or + found no k that changes the count, per photo, crop and style. */
-  const [limits, setLimits] = useState<{ ctx: string; dir: 1 | -1; k: number }[]>([]);
-  const result = step?.held ?? live;
+  const result = project?.pipeline.result ?? null;
   const [view, setView] = useState<View>("simplify");
   const [grid, setGrid] = useState<Grid>(0);
   const [cropping, setCropping] = useState(false);
@@ -75,28 +72,6 @@ export default function StudioPage() {
   }, [engaged, fresh, unsaved, saveProject]);
   useWakeLock(engaged || project?.saveState.kind === "saved");
 
-  // The colour count only depends on the photo, its crop and the style.
-  const ctx = `${project?.photo?.key}|${JSON.stringify(project?.settings.crop)}|${project?.settings.style ?? "clusters"}`;
-  const kNow = project?.settings.k;
-  const liveCount = live?.palette.length ?? 0;
-  const failed = !!project?.pipeline.error;
-  const setK = project?.setSettings;
-  useEffect(() => {
-    if (!step || !setK || kNow === undefined) return;
-    /* eslint-disable react-hooks/set-state-in-effect -- each result decides the next k */
-    if (step.ctx !== ctx || failed) { setStep(null); return; }
-    if (!fresh || (!step.reverting && kNow === step.fromK)) return;
-    const out = afterStep(step, kNow, liveCount, K_RANGE);
-    if (out.kind === "done") setStep(null);
-    else if (out.kind === "next") setK({ k: out.k });
-    else {
-      setLimits((l) => [...l, { ctx: step.ctx, dir: step.dir, k: step.fromK }]);
-      setStep({ ...step, reverting: true });
-      setK({ k: out.k });
-    }
-    /* eslint-enable react-hooks/set-state-in-effect */
-  }, [step, ctx, failed, fresh, kNow, liveCount, setK]);
-
   const medium = project?.settings.medium ?? "acrylic";
   const current = project?.sets.current;
   // Recipes for watercolour use water in place of white (the worker does the same).
@@ -108,6 +83,15 @@ export default function StudioPage() {
   const byArea = useMemo(() => palette.slice().sort((a, b) => b.count - a.count || a.id.localeCompare(b.id)), [palette]);
   const total = palette.reduce((n, s) => n + s.count, 0) || 1;
   const blocks = useMemo(() => (result ? new Uint8ClampedArray(result.blocks) : null), [result]);
+  /** Each tone in the picture with the mix it belongs to, for taps. */
+  const tones = useMemo(() => {
+    const mixOf = new Map<number, string>();
+    for (const s of palette) for (const c of s.clusters) mixOf.set(c, s.id);
+    return (result?.clusters ?? []).flatMap((c) => {
+      const id = mixOf.get(c.index);
+      return id ? [{ id, hex: c.hex }] : [];
+    });
+  }, [result, palette]);
 
   const selectedId = project?.selected && palette.some((s) => s.id === project.selected) ? project.selected : null;
   const highlight = useMemo(
@@ -120,15 +104,9 @@ export default function StudioPage() {
   if (!project) return null;
   const { settings, pipeline } = project;
   const setSettings: typeof project.setSettings = (patch) => { engage(); project.setSettings(patch); };
-  const working = pipeline.busy || !pipeline.fresh || step !== null;
+  const working = pipeline.busy || !pipeline.fresh;
   const k = settings.k;
-  const limited = (dir: 1 | -1) => limits.some((l) => l.ctx === ctx && l.dir === dir && (dir > 0 ? k >= l.k : k <= l.k));
-  const press = (dir: 1 | -1) => {
-    if (!live || working) return;
-    engage();
-    setStep({ dir, fromK: k, fromCount: live.palette.length, reverting: false, ctx, held: live });
-    project.setSettings({ k: k + dir * K_STEP });
-  };
+  const shown = palette.length;
 
   // The zoom captures the pointer, so clicks land on the viewport: find the
   // point in the picture from its box. A press that moved was a pan, not a tap.
@@ -141,7 +119,7 @@ export default function StudioPage() {
     if (from && Math.hypot(e.clientX - from.x, e.clientY - from.y) > 8) return;
     const x = ((from?.x ?? e.clientX) - r.left) / r.width;
     const y = ((from?.y ?? e.clientY) - r.top) / r.height;
-    const id = swatchAt(blocks, result.width, result.height, x, y, palette);
+    const id = swatchAt(blocks, result.width, result.height, x, y, tones);
     if (!id) return;
     engage();
     project.select(id);
@@ -247,8 +225,12 @@ export default function StudioPage() {
               <h2 className="text-[22px]">Colours</h2>
               <span className="text-[14px] text-muted">{palette.length || ""}</span>
               <div className="ml-auto flex items-center gap-1">
-                <RoundButton label="Fewer colours" disabled={k <= K_MIN || limited(-1) || working} onClick={() => press(-1)}>−</RoundButton>
-                <RoundButton label="More colours" disabled={k >= K_MAX || limited(1) || working} onClick={() => press(1)}>+</RoundButton>
+                {/* Tones are grouped into at most k mixes: + is off once every distinct
+                    mix shows, and − always starts from the count shown. */}
+                <RoundButton label="Fewer colours" disabled={working || Math.min(k, shown) <= K_MIN}
+                  onClick={() => setSettings({ k: Math.max(K_MIN, Math.min(k, shown) - K_STEP) })}>−</RoundButton>
+                <RoundButton label="More colours" disabled={working || k >= K_MAX || shown >= (result?.maxMixes ?? 0)}
+                  onClick={() => setSettings({ k: Math.min(K_MAX, k + K_STEP) })}>+</RoundButton>
               </div>
             </div>
             <ul className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-2.5 pb-3 phone:overflow-visible">

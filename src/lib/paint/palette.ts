@@ -20,6 +20,8 @@ export type Swatch = {
 export type PaletteOptions = {
   /** Clusters closer than this (ΔE2000) share one swatch. */
   mergeBelow: number;
+  /** Keep merging, closest pair first, until at most this many swatches remain. */
+  maxSwatches?: number;
   recipe?: Partial<RecipeOptions>;
 };
 
@@ -34,31 +36,25 @@ export const DEFAULT_PALETTE_OPTIONS: PaletteOptions = { mergeBelow: 6 };
 const toLab = converter("lab");
 const deltaE2000 = differenceCiede2000();
 
+export type ClusterGroup = { clusters: number[]; oklab: Oklab; count: number; lab: ReturnType<typeof toLab> };
+
 /**
- * Turns cluster colours into a paintable palette: clusters closer than 6 ΔE
- * (mergeBelow) are merged (closest pair first, area-weighted OKLab mean), empty clusters
- * are dropped, swatches are sorted dark to light, and each gets a recipe
- * from the paint set.
- *
- * Pass clusters whose colour is the swatch target (see clusterMeans) and
- * whose count is their area.
+ * Groups clusters for the palette: clusters closer than mergeBelow are
+ * merged (closest pair first, area-weighted OKLab mean), then more until at
+ * most maxSwatches remain. Empty clusters are dropped.
  */
-export function buildPalette(
-  clusters: Cluster[],
-  paintSet: PaintSet,
-  options: Partial<PaletteOptions> = {},
-): Swatch[] {
+export function groupClusters(clusters: Cluster[], options: Partial<Omit<PaletteOptions, "recipe">> = {}): ClusterGroup[] {
   const o = { ...DEFAULT_PALETTE_OPTIONS, ...options };
-  type Group = { clusters: number[]; oklab: Oklab; count: number; lab: ReturnType<typeof toLab> };
   const labOf = (c: Oklab) => toLab({ mode: "oklab", l: c.l, a: c.a, b: c.b });
-  const groups: Group[] = clusters
+  const groups: ClusterGroup[] = clusters
     .filter((c) => c.count > 0)
     .map((c) => ({ clusters: [c.index], oklab: c.oklab, count: c.count, lab: labOf(c.oklab) }));
 
   for (;;) {
     let bi = -1;
     let bj = -1;
-    let bd = o.mergeBelow;
+    // Over the cap, the closest pair merges however far apart it is.
+    let bd = groups.length > (o.maxSwatches ?? Infinity) ? Infinity : o.mergeBelow;
     for (let i = 0; i < groups.length; i++)
       for (let j = i + 1; j < groups.length; j++) {
         const d = deltaE2000(groups[i].lab!, groups[j].lab!);
@@ -86,6 +82,24 @@ export function buildPalette(
     groups.splice(bj, 1);
   }
 
+  return groups;
+}
+
+/**
+ * Turns cluster colours into a paintable palette: clusters are grouped (see
+ * groupClusters: closer than 6 ΔE merge, and at most maxSwatches remain),
+ * swatches are sorted dark to light, and each gets a recipe from the paint set.
+ *
+ * Pass clusters whose colour is the swatch target (see clusterMeans) and
+ * whose count is their area.
+ */
+export function buildPalette(
+  clusters: Cluster[],
+  paintSet: PaintSet,
+  options: Partial<PaletteOptions> = {},
+): Swatch[] {
+  const o = { ...DEFAULT_PALETTE_OPTIONS, ...options };
+  const groups = groupClusters(clusters, o);
   return groups
     .sort((x, y) => x.oklab.l - y.oklab.l || x.clusters[0] - y.clusters[0])
     .map((g) => {

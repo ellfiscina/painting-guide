@@ -12,6 +12,6 @@ export {
   type RecipeQuality,
   type RecipeOptions,
 } from "./recipe";
-export { buildPalette, withSwatchColours, DEFAULT_PALETTE_OPTIONS, type Swatch, type PaletteOptions } from "./palette";
+export { buildPalette, groupClusters, withSwatchColours, DEFAULT_PALETTE_OPTIONS, type Swatch, type PaletteOptions } from "./palette";
 export { shortPaintNames, recipeText } from "./describe";
 export { swatchAt } from "./pick";

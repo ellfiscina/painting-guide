@@ -188,7 +188,7 @@ export function highlightLayers(
         key: `${key}:outline`, d: r.d, state, fill: "none",
         stroke: s.accent, strokeWidth: s.width, strokeDasharray: s.dash,
       });
-    } else {
+    } else if (s.lineWidth > 0) {
       lines.push({ key: `${key}:line`, d: r.d, state, fill: "none", stroke: s.line, strokeWidth: s.lineWidth });
     }
   }

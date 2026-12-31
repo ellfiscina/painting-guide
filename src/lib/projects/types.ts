@@ -12,6 +12,7 @@ import type { Medium, StepMark, StepRename } from "@/lib/steps";
  * `style` and `sketch` are missing in projects saved before they existed:
  * those are clusters and the detailed sketch.
  */
+/** k: the most mixes the colours list groups the picture's tones into (4-16). */
 export type ProjectSettings = { k: number; medium: Medium; crop: Crop; style?: BlockStyle };
 
 /** An encoded image, such as a JPEG. */
