@@ -145,6 +145,11 @@ export type HighlightStyle = {
   /** Thin line around every region, so dimmed shapes stay readable. */
   line: string;
   lineWidth: number;
+  /**
+   * Only the picked colour's shapes, on a clear background, to lay over the
+   * blocks drawn as pixels (far fewer paths when there are thousands of shapes).
+   */
+  pickedOnly?: boolean;
   paper: string;
 };
 
@@ -178,6 +183,7 @@ export function highlightLayers(
     const picked = swatchId === null || r.swatchId === swatchId;
     const state: LayerState = swatchId !== null && picked ? "current" : "done";
     const key = String(r.id);
+    if (s.pickedOnly && !(swatchId !== null && picked)) continue;
     if (r.fill) {
       const fill = picked ? r.hex : fade(r.hex, s.paper, s.dim);
       fills.push({ key, d: r.fill, state, fill, stroke: fill, strokeWidth: 1 });
@@ -192,7 +198,7 @@ export function highlightLayers(
       lines.push({ key: `${key}:line`, d: r.d, state, fill: "none", stroke: s.line, strokeWidth: s.lineWidth });
     }
   }
-  return { width: frame.width, height: frame.height, background: s.paper, paths: [...fills, ...lines, ...outline] };
+  return { width: frame.width, height: frame.height, background: s.pickedOnly ? "transparent" : s.paper, paths: [...fills, ...lines, ...outline] };
 }
 
 /** Mixes `hex` towards `paper`, keeping `amount` of the colour. */

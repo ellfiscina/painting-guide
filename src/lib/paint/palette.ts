@@ -36,25 +36,52 @@ export const DEFAULT_PALETTE_OPTIONS: PaletteOptions = { mergeBelow: 6 };
 const toLab = converter("lab");
 const deltaE2000 = differenceCiede2000();
 
-export type ClusterGroup = { clusters: number[]; oklab: Oklab; count: number; lab: ReturnType<typeof toLab> };
+export type ClusterGroup = {
+  clusters: number[]; oklab: Oklab; count: number; lab: ReturnType<typeof toLab>;
+  /** Colours of the clusters in the group. */
+  members: Oklab[];
+};
+
+const mean = (p: ClusterGroup, q: ClusterGroup): Oklab => {
+  const n = p.count + q.count;
+  return {
+    l: (p.oklab.l * p.count + q.oklab.l * q.count) / n,
+    a: (p.oklab.a * p.count + q.oklab.a * q.count) / n,
+    b: (p.oklab.b * p.count + q.oklab.b * q.count) / n,
+  };
+};
+const okDist = (x: Oklab, y: Oklab) => Math.hypot(x.l - y.l, x.a - y.a, x.b - y.b);
+/** How far the group's colour would move from its furthest member if p and q merged. */
+const drift = (p: ClusterGroup, q: ClusterGroup): number => {
+  const m = mean(p, q);
+  let worst = 0;
+  for (const c of p.members) worst = Math.max(worst, okDist(c, m));
+  for (const c of q.members) worst = Math.max(worst, okDist(c, m));
+  return worst;
+};
 
 /**
  * Groups clusters for the palette: clusters closer than mergeBelow are
- * merged (closest pair first, area-weighted OKLab mean), then more until at
- * most maxSwatches remain. Empty clusters are dropped.
+ * merged (closest pair first, area-weighted OKLab mean). Then, until at most
+ * maxSwatches remain, the pair whose merge moves the mix least from its
+ * furthest member merges: the area-weighted mean is pulled toward big
+ * areas, so merging a small bright accent (a sun, a red umbrella) into a big
+ * dull neighbour would leave a mix that is not the accent's colour.
+ * Empty clusters are dropped.
  */
 export function groupClusters(clusters: Cluster[], options: Partial<Omit<PaletteOptions, "recipe">> = {}): ClusterGroup[] {
   const o = { ...DEFAULT_PALETTE_OPTIONS, ...options };
   const labOf = (c: Oklab) => toLab({ mode: "oklab", l: c.l, a: c.a, b: c.b });
   const groups: ClusterGroup[] = clusters
     .filter((c) => c.count > 0)
-    .map((c) => ({ clusters: [c.index], oklab: c.oklab, count: c.count, lab: labOf(c.oklab) }));
+    .map((c) => ({ clusters: [c.index], oklab: c.oklab, count: c.count, lab: labOf(c.oklab), members: [c.oklab] }));
 
   for (;;) {
     let bi = -1;
     let bj = -1;
-    // Over the cap, the closest pair merges however far apart it is.
-    let bd = groups.length > (o.maxSwatches ?? Infinity) ? Infinity : o.mergeBelow;
+    // Look-alikes first; over the cap, the pair that drifts least, however far.
+    const over = groups.length > (o.maxSwatches ?? Infinity);
+    let bd = o.mergeBelow;
     for (let i = 0; i < groups.length; i++)
       for (let j = i + 1; j < groups.length; j++) {
         const d = deltaE2000(groups[i].lab!, groups[j].lab!);
@@ -64,20 +91,28 @@ export function groupClusters(clusters: Cluster[], options: Partial<Omit<Palette
           bj = j;
         }
       }
+    if (bi < 0 && over) {
+      bd = Infinity;
+      for (let i = 0; i < groups.length; i++)
+        for (let j = i + 1; j < groups.length; j++) {
+          const d = drift(groups[i], groups[j]);
+          if (d < bd) {
+            bd = d;
+            bi = i;
+            bj = j;
+          }
+        }
+    }
     if (bi < 0) break;
     const p = groups[bi];
     const q = groups[bj];
-    const n = p.count + q.count;
-    const oklab = {
-      l: (p.oklab.l * p.count + q.oklab.l * q.count) / n,
-      a: (p.oklab.a * p.count + q.oklab.a * q.count) / n,
-      b: (p.oklab.b * p.count + q.oklab.b * q.count) / n,
-    };
+    const oklab = mean(p, q);
     groups[bi] = {
       clusters: [...p.clusters, ...q.clusters].sort((x, y) => x - y),
       oklab,
-      count: n,
+      count: p.count + q.count,
       lab: labOf(oklab),
+      members: [...p.members, ...q.members],
     };
     groups.splice(bj, 1);
   }

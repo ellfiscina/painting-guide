@@ -248,6 +248,12 @@ describe("highlightLayers", () => {
     expect(last).toMatchObject({ key: "2:outline", stroke: "#C4553A", fill: "none" });
     expect(last.strokeDasharray).toBeTruthy();
   });
+
+  it("can draw only the picked colour, on a clear background, with no ink edges", () => {
+    const scene = highlightLayers(regs, "a", frame, { pickedOnly: true, lineWidth: 0 });
+    expect(scene.background).toBe("transparent");
+    expect(scene.paths.map((p) => p.key)).toEqual(["0", "1", "0:outline", "1:outline"]);
+  });
 });
 
 describe("swatchNames", () => {

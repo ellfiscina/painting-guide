@@ -34,7 +34,9 @@ const HINT: Record<View, string> = {
  * the picture has hundreds of small tone shapes, and edging each in ink
  * turned it into a scribble.
  */
-const HIGHLIGHT = { accent: THEME.accent, line: THEME.ink, lineWidth: 0, width: 2 };
+const HIGHLIGHT = { accent: THEME.accent, line: THEME.ink, lineWidth: 0, width: 2, pickedOnly: true };
+/** How much of the other colours shows while one is picked (as in highlightLayers). */
+const DIM = 0.3;
 /** Mixes (the project's k) go up and down in steps of this. */
 const K_STEP = 2;
 const K_MIN = 4;
@@ -138,7 +140,15 @@ export default function StudioPage() {
     if (peek) picture = raster(result.original);
     else if (view === "photo") picture = raster(result.original);
     else if (view === "sketch") picture = raster(result.drawing);
-    else picture = highlight ? <SceneSvg scene={highlight} /> : raster(result.blocks);
+    // The blocks stay pixels; a picked mix is drawn on top as shapes, over a
+    // paper wash that fades the rest.
+    else picture = highlight ? (
+      <>
+        {raster(result.blocks)}
+        <div className="absolute inset-0 bg-white" style={{ opacity: 1 - DIM }} />
+        <SceneSvg scene={highlight} className="absolute inset-0" />
+      </>
+    ) : raster(result.blocks);
   }
   const marker = point && point.id === selectedId ? point : null;
 
