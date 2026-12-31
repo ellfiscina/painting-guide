@@ -23,14 +23,20 @@ export type PaletteOptions = {
   recipe?: Partial<RecipeOptions>;
 };
 
-export const DEFAULT_PALETTE_OPTIONS: PaletteOptions = { mergeBelow: 4 };
+/**
+ * Colours closer than 6 ΔE look the same as swatches and as mixes, so the
+ * list would show twins (a misty photo gave sixteen colours only 5 apart).
+ * Much higher starts swallowing real accents: at 8, the moss on an island and
+ * its green reflection merge into the dark water.
+ */
+export const DEFAULT_PALETTE_OPTIONS: PaletteOptions = { mergeBelow: 6 };
 
 const toLab = converter("lab");
 const deltaE2000 = differenceCiede2000();
 
 /**
- * Turns cluster colours into a paintable palette: clusters closer than 4 ΔE
- * are merged (closest pair first, area-weighted OKLab mean), empty clusters
+ * Turns cluster colours into a paintable palette: clusters closer than 6 ΔE
+ * (mergeBelow) are merged (closest pair first, area-weighted OKLab mean), empty clusters
  * are dropped, swatches are sorted dark to light, and each gets a recipe
  * from the paint set.
  *

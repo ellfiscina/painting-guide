@@ -42,7 +42,7 @@ export type PipelineSettings = {
  * settings. Bump it whenever a change gives different regions, palette or
  * steps, so saved paintings know their steps may have been rebuilt.
  */
-export const ENGINE_VERSION = 2;
+export const ENGINE_VERSION = 3;
 
 /** Pipeline settings the user does not choose in the app (the lab can change them). */
 export const DEFAULT_PIPELINE_SETTINGS: Omit<PipelineSettings, "paintSet" | "medium" | "k" | "crop"> = {

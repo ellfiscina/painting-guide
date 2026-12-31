@@ -219,6 +219,19 @@ describe("buildPalette", () => {
   });
 });
 
+describe("buildPalette look-alikes", () => {
+  const cluster = (index: number, rgb: [number, number, number], count: number): Cluster => ({
+    index, oklab: rgbToOklab(...rgb), rgb, hex: "#000000", count,
+  });
+
+  it("merges colours under 6 ΔE apart and keeps ones that differ more", () => {
+    // About 4.7 ΔE apart: two dark green-greys that look the same.
+    expect(buildPalette([cluster(0, [52, 72, 62], 100), cluster(1, [64, 86, 76], 100)], STARTER_SET)).toHaveLength(1);
+    // About 7.7 ΔE apart: still told apart.
+    expect(buildPalette([cluster(0, [52, 72, 62], 100), cluster(1, [72, 95, 84], 100)], STARTER_SET)).toHaveLength(2);
+  });
+});
+
 describe("withSwatchColours", () => {
   it("colours merged clusters with their shared swatch", () => {
     const mk = (index: number, rgb: [number, number, number], count: number): Cluster => ({
