@@ -3,7 +3,7 @@
 // Each stage's output is cached against the settings it depends on, so moving
 // one slider only re-runs that stage and the ones after it.
 
-import { buildPalette, groupClusters, paintSetKey, watercolourSet, withSwatchColours, type Swatch } from "@/lib/paint";
+import { buildPalette, findRecipe, groupClusters, paintSetKey, watercolourSet, withSwatchColours, type Swatch } from "@/lib/paint";
 import {
   clusterMeans,
   cleanRegions,
@@ -41,6 +41,8 @@ import type {
   PipelineRequest,
   PipelineResponse,
   PipelineResult,
+  RecipeRequest,
+  RecipeResponse,
   StageTimings,
 } from "./pipeline.protocol";
 import { buildSteps, isOpaque, type LayerRegion, type Step } from "@/lib/steps";
@@ -248,6 +250,7 @@ async function handle(req: PipelineRequest): Promise<PipelineResponse> {
     type: "result",
     requestId: req.requestId,
     imageKey: req.imageKey,
+    pixelsKey: imageKey,
     width: c.width,
     height: c.height,
     // Copies: the cached arrays must stay usable after the transfer.
@@ -271,8 +274,21 @@ async function handle(req: PipelineRequest): Promise<PipelineResponse> {
   return result;
 }
 
-self.onmessage = async (event: MessageEvent<PipelineRequest>) => {
+/** One colour's recipe, from the same tables of mixes as the palette's. */
+function answerRecipe(req: RecipeRequest): RecipeResponse {
+  try {
+    return { type: "recipe", requestId: req.requestId, recipe: findRecipe(req.hex, req.paintSet) };
+  } catch {
+    return { type: "recipe", requestId: req.requestId, recipe: null };
+  }
+}
+
+self.onmessage = async (event: MessageEvent<PipelineRequest | RecipeRequest>) => {
   const req = event.data;
+  if (req.type === "recipe") {
+    self.postMessage(answerRecipe(req));
+    return;
+  }
   if (req.type !== "run") return;
   try {
     const res = await handle(req);

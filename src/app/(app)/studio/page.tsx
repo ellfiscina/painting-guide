@@ -1,31 +1,36 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { shortPaintNames, swatchAt, watercolourSet, WATER, type Paint, type Swatch } from "@/lib/paint";
+import { shortPaintNames, swatchAt, watercolourSet, type Paint, type Swatch } from "@/lib/paint";
 import { BLOCK_STYLES, type BlockStyle } from "@/lib/pipeline/types";
 import { highlightLayers, isOpaque, swatchNames } from "@/lib/steps";
-import { PaintDot, RecipeDots } from "@/components/paints";
+import { DropperIcon, Eyedropper, type Pick } from "@/components/eyedropper";
+import { RecipeDots } from "@/components/paints";
 import { PaintsSheet, PaintsChip } from "@/components/paints-sheet";
 import { PhotoCrop } from "@/components/photo-crop";
+import { PickedColour } from "@/components/picked-colour";
 import { PrintPalette } from "@/components/print-palette";
 import { useProjectWithPhoto } from "@/components/project";
+import { RecipeDetails } from "@/components/recipe-details";
 import { useSavePalette } from "@/components/save-palette";
 import { usePinchZoom } from "@/components/use-pinch-zoom";
 import { useWakeLock } from "@/components/use-wake-lock";
 import { THEME } from "@/components/theme";
 import { ArrowLeft, Button, Fit, IconLink, PipelineError, Raster, SceneSvg, Screen, Title, Working } from "@/components/ui";
+import { imageCacheKey } from "@/workers/pipeline.protocol";
 
-type View = "photo" | "sketch" | "simplify";
+type View = "photo" | "pick" | "sketch" | "simplify";
 type Grid = 0 | 3 | 4;
 
 const VIEWS: { id: View; label: string }[] = [
   { id: "photo", label: "Photo" },
+  { id: "pick", label: "Pick" },
   { id: "sketch", label: "Sketch" },
   { id: "simplify", label: "Simplify" },
 ];
 const STYLE_LABEL: Record<BlockStyle, string> = { clusters: "Clusters", poster: "Poster", regions: "Regions" };
-const HINT: Record<View, string> = {
-  photo: "Tap the picture to find a colour",
+const HINT: Record<Exclude<View, "pick">, string> = {
+  photo: "Tap the picture to find its colour in the list",
   sketch: "Draw the main lines first, lightly",
   simplify: "Flat colour shapes, like a first layer",
 };
@@ -52,7 +57,10 @@ export default function StudioPage() {
   const [paintsOpen, setPaintsOpen] = useState(false);
   /** Where the picture was last tapped (fractions of its size), for the marker. */
   const [point, setPoint] = useState<{ x: number; y: number; id: string } | null>(null);
-  const { viewport, content } = usePinchZoom();
+  /** The colour last taken with the eyedropper, and the photo and crop it came from. */
+  const [picked, setPicked] = useState<(Pick & { from: string }) | null>(null);
+  // While picking, one finger moves the eyedropper; two still zoom and pan.
+  const { viewport, content } = usePinchZoom({ oneFinger: view !== "pick" });
   /** The picture's box (moves and scales with the zoom), and where the last press started. */
   const pictureBox = useRef<HTMLDivElement>(null);
   const pressAt = useRef<{ x: number; y: number; box: DOMRect | null } | null>(null);
@@ -110,6 +118,11 @@ export default function StudioPage() {
   const k = settings.k;
   const shown = palette.length;
 
+  const pixelsKey = imageCacheKey(project.photo.key, settings.crop);
+  // Picking only reads the photo, so it goes on while colours or paints are worked out again.
+  const canPick = view === "pick" && result?.pixelsKey === pixelsKey;
+  const pickedHere = picked?.from === pixelsKey ? picked : null;
+
   // The zoom captures the pointer, so clicks land on the viewport: find the
   // point in the picture from its box. A press that moved was a pan, not a tap.
   // The box is read when the press starts: a double-tap zooms on the second
@@ -117,7 +130,7 @@ export default function StudioPage() {
   const pick = (e: React.MouseEvent<HTMLDivElement>) => {
     const from = pressAt.current;
     const r = from?.box ?? pictureBox.current?.getBoundingClientRect();
-    if (!result || !blocks || !r || e.detail > 2) return;
+    if (view === "pick" || !result || !blocks || !r || e.detail > 2) return;
     if (from && Math.hypot(e.clientX - from.x, e.clientY - from.y) > 8) return;
     const x = ((from?.x ?? e.clientX) - r.left) / r.width;
     const y = ((from?.y ?? e.clientY) - r.top) / r.height;
@@ -138,7 +151,7 @@ export default function StudioPage() {
   if (result) {
     const raster = (buffer: ArrayBuffer) => <Raster width={result.width} height={result.height} buffer={buffer} />;
     if (peek) picture = raster(result.original);
-    else if (view === "photo") picture = raster(result.original);
+    else if (view === "photo" || view === "pick") picture = raster(result.original);
     else if (view === "sketch") picture = raster(result.drawing);
     // The blocks stay pixels; a picked mix is drawn on top as shapes, over a
     // paper wash that fades the rest.
@@ -150,7 +163,7 @@ export default function StudioPage() {
       </>
     ) : raster(result.blocks);
   }
-  const marker = point && point.id === selectedId ? point : null;
+  const marker = view === "pick" ? pickedHere : point && point.id === selectedId ? point : null;
 
   return (
     <>
@@ -166,20 +179,20 @@ export default function StudioPage() {
           className="gap-5 portrait:flex-col phone:gap-4 short:gap-3"
           phoneScroll
         >
-          <section className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 rounded-[24px] border border-line bg-surface p-3.5
-            phone:h-[64dvh] phone:flex-none phone:rounded-[20px] phone:p-2.5 short:gap-2 short:rounded-[20px] short:p-2.5">
-            <div role="tablist" aria-label="View" className="grid shrink-0 grid-cols-3 rounded-full bg-tray p-1 sm:self-start">
+          <section className={`flex min-h-0 min-w-0 flex-1 flex-col gap-3 rounded-[24px] border border-line bg-surface p-3.5
+            ${view === "pick" ? "phone:h-[48dvh]" : "phone:h-[64dvh]"} phone:flex-none phone:rounded-[20px] phone:p-2.5 short:gap-2 short:rounded-[20px] short:p-2.5`}>
+            <div role="tablist" aria-label="View" className="grid shrink-0 grid-cols-4 rounded-full bg-tray p-1 sm:self-start">
               {VIEWS.map((v) => (
                 <button key={v.id} type="button" role="tab" aria-selected={view === v.id}
                   onClick={() => { setView(v.id); setCropping(false); }}
-                  className={`min-h-12 rounded-full px-5 text-[16px] transition-colors phone:px-1 phone:text-[15px] short:px-3 short:text-[15px] ${
+                  className={`flex min-h-12 items-center justify-center gap-1.5 rounded-full px-5 text-[16px] transition-colors phone:px-1 phone:text-[15px] short:px-3 short:text-[15px] ${
                     view === v.id ? "bg-surface font-semibold shadow-sm" : "text-muted hover:text-ink"}`}>
-                  {v.label}
+                  {v.id === "pick" && <DropperIcon />}{v.label}
                 </button>
               ))}
             </div>
 
-            <div className="flex min-h-12 shrink-0 flex-wrap items-center gap-x-3 gap-y-2">
+            {view !== "pick" && <div className="flex min-h-12 shrink-0 flex-wrap items-center gap-x-3 gap-y-2">
               {view === "photo" && (
                 <Segmented label="Crop" value={cropping ? "on" : "off"}
                   options={[{ value: "off", label: "Whole photo" }, { value: "on", label: "Crop" }]}
@@ -196,7 +209,7 @@ export default function StudioPage() {
                   onChange={(style: BlockStyle) => setSettings({ style })} />
               )}
               <p className="ml-auto text-right text-[14px] text-muted phone:hidden short:hidden">{HINT[view]}</p>
-            </div>
+            </div>}
 
             <div className="relative min-h-0 flex-1 overflow-hidden rounded-2xl bg-background">
               <div ref={viewport} className="h-full w-full cursor-crosshair touch-none" onClick={pick}
@@ -221,16 +234,23 @@ export default function StudioPage() {
                   <PhotoCrop url={project.photoUrl} crop={settings.crop} editable onCrop={(crop) => setSettings({ crop })} />
                 </div>
               )}
-              {!cropping && result && (
+              {canPick && result && (
+                <Eyedropper viewport={viewport} picture={pictureBox} original={result.original} width={result.width} height={result.height}
+                  onPick={(p) => { engage(); setPicked({ ...p, from: pixelsKey }); }} />
+              )}
+              {!cropping && result && view !== "pick" && (
                 <HoldButton on={peek} onHold={setPeek} />
               )}
-              <Working show={(!result || working) && !pipeline.error} />
+              <Working show={(!result || working) && !canPick && !pipeline.error} />
               <PipelineError busy={pipeline.busy} error={pipeline.error} />
             </div>
           </section>
 
-          <aside aria-label="Colours" className="flex w-[380px] shrink-0 flex-col overflow-hidden rounded-[24px] border border-line bg-surface
+          <aside aria-label={view === "pick" ? "Picked colour" : "Colours"} className="flex w-[380px] shrink-0 flex-col overflow-hidden rounded-[24px] border border-line bg-surface
             portrait:h-[42%] portrait:w-full phone:h-auto phone:overflow-visible phone:rounded-[20px] short:w-[300px] short:rounded-[20px]">
+            {view === "pick" ? (
+              <PickedColour pick={pickedHere} set={set} paints={paints} short={short} askRecipe={pipeline.askRecipe} />
+            ) : (<>
             <div className="flex shrink-0 items-center gap-2 px-5 pb-2 pt-4 short:px-3 short:pt-2">
               <h2 className="text-[22px]">Colours</h2>
               <span className="text-[14px] text-muted">{palette.length || ""}</span>
@@ -253,6 +273,7 @@ export default function StudioPage() {
             <div className="hidden shrink-0 px-4 pb-4 phone:block">
               <Button className="w-full" onClick={() => { engage(); save.save(); }} disabled={!save.ready}>Save palette</Button>
             </div>
+            </>)}
           </aside>
         </Screen>
       </div>
@@ -326,12 +347,6 @@ function RoundButton({ label, disabled, onClick, children }: { label: string; di
   );
 }
 
-const QUALITY: Record<Swatch["recipe"]["quality"], string> = {
-  good: "Good match",
-  close: "Close match",
-  "cannot-match": "Closest mix. Your paints can't quite reach this colour.",
-};
-
 /** One colour: its swatch, name, recipe dots and share; open, the photo next to the mix and the recipe paint by paint. */
 function ColourRow({ swatch: s, name, share, open, reveal, onToggle, paints, short }: {
   swatch: Swatch; name: string; share: number; open: boolean; reveal: number; onToggle: () => void;
@@ -355,40 +370,8 @@ function ColourRow({ swatch: s, name, share, open, reveal, onToggle, paints, sho
         <span className="w-10 shrink-0 text-right text-[14px] tabular-nums text-muted">{pct}</span>
       </button>
       {open && (
-        <div className="flex flex-col gap-3.5 px-3.5 pb-4 pt-1">
-          <div className="flex gap-2.5">
-            <Sample hex={s.hex} label="In the photo" />
-            <Sample hex={s.recipe.resultHex} label={`Your mix · ${QUALITY[s.recipe.quality].split(".")[0].toLowerCase()}`} />
-          </div>
-          <ul className="flex flex-col gap-2" aria-label={`Recipe for ${name}`}>
-            {s.recipe.parts.map((part) => {
-              const p = paints.get(part.paintId) ?? (part.paintId === WATER.id ? WATER : undefined);
-              return (
-                <li key={part.paintId} className="flex items-center gap-2.5">
-                  <PaintDot hex={p?.hex} size={20} water={part.paintId === WATER.id} />
-                  <span className="w-12 shrink-0 text-[15px] font-semibold tabular-nums">{part.amount < 1 ? "touch" : `${part.amount} ×`}</span>
-                  <span className="min-w-0 flex-1 text-[15px]">{p?.name ?? short.get(part.paintId) ?? part.paintId}</span>
-                  {p?.pigment && (
-                    <span className="shrink-0 rounded-lg bg-surface px-2 py-0.5 text-[12px] font-semibold tracking-wide text-muted" title="Pigment code: look for it on the tube">
-                      {p.pigment}
-                    </span>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-          {s.recipe.quality === "cannot-match" && <p className="text-[14px] text-muted">{QUALITY["cannot-match"]}</p>}
-        </div>
+        <RecipeDetails name={name} hex={s.hex} recipe={s.recipe} paints={paints} short={short} className="px-3.5 pb-4 pt-1" />
       )}
     </li>
-  );
-}
-
-function Sample({ hex, label }: { hex: string; label: string }) {
-  return (
-    <span className="flex flex-1 flex-col gap-1.5">
-      <span className="h-16 rounded-xl border border-ink/10" style={{ background: hex || "transparent" }} />
-      <span className="text-[13px] text-muted">{label}</span>
-    </span>
   );
 }
