@@ -7,6 +7,7 @@ import {
   STARTER_SET,
   addPaint,
   buildPalette,
+  groupClusters,
   withSwatchColours,
   clearRecipeCache,
   createCustomSet,
@@ -216,6 +217,34 @@ describe("buildPalette", () => {
     expect(palette[0].count).toBe(400);
     for (let i = 1; i < palette.length; i++) expect(palette[i].oklab.l).toBeGreaterThan(palette[i - 1].oklab.l);
     for (const s of palette) expect(s.recipe.parts.length).toBeGreaterThan(0);
+  });
+});
+
+describe("buildPalette look-alikes", () => {
+  const cluster = (index: number, rgb: [number, number, number], count: number): Cluster => ({
+    index, oklab: rgbToOklab(...rgb), rgb, hex: "#000000", count,
+  });
+
+  it("merges colours under 6 ΔE apart and keeps ones that differ more", () => {
+    // About 4.7 ΔE apart: two dark green-greys that look the same.
+    expect(buildPalette([cluster(0, [52, 72, 62], 100), cluster(1, [64, 86, 76], 100)], STARTER_SET)).toHaveLength(1);
+    // About 7.7 ΔE apart: still told apart.
+    expect(buildPalette([cluster(0, [52, 72, 62], 100), cluster(1, [72, 95, 84], 100)], STARTER_SET)).toHaveLength(2);
+  });
+
+  it("groups tones into at most maxSwatches mixes, closest first, keeping a far accent", () => {
+    const tones = [
+      cluster(0, [40, 60, 50], 100), cluster(1, [60, 85, 70], 100), cluster(2, [82, 110, 92], 100),
+      cluster(3, [110, 130, 160], 100), cluster(4, [145, 168, 200], 100), cluster(5, [200, 60, 40], 5),
+    ];
+    const mixes = buildPalette(tones, STARTER_SET, { maxSwatches: 3 });
+    expect(mixes).toHaveLength(3);
+    expect(mixes.map((m) => m.clusters)).toEqual(expect.arrayContaining([[0, 1, 2], [3, 4], [5]]));
+    // Every tone belongs to exactly one mix.
+    expect(mixes.flatMap((m) => m.clusters).sort()).toEqual([0, 1, 2, 3, 4, 5]);
+    // The cap never adds swatches: without it the six tones stay six.
+    expect(groupClusters(tones)).toHaveLength(6);
+    for (let max = 1; max <= 6; max++) expect(groupClusters(tones, { maxSwatches: max })).toHaveLength(max);
   });
 });
 

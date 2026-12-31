@@ -16,8 +16,16 @@ export type PipelineSettings = {
   slicSize: number;
   /** Mean-shift bandwidth (OKLab). */
   bandwidth: number;
-  /** Maximum number of colours, 4-16 (near-duplicates are dropped). */
+  /** Maximum number of colours k-means finds (tones in the picture). */
   k: number;
+  /**
+   * When set, the palette groups the tones into at most this many mixes
+   * (closest first) while the picture keeps every tone. Left out, each
+   * colour is its own swatch (near-duplicates merged).
+   */
+  mixes?: number;
+  /** OKLab separation between k-means colours; the quantize default when left out. */
+  separation?: number;
   /** Kuwahara radius, 2-8. */
   radius: number;
   /** Blur in px after the Kuwahara filter; 0 for none. */
@@ -42,7 +50,7 @@ export type PipelineSettings = {
  * settings. Bump it whenever a change gives different regions, palette or
  * steps, so saved paintings know their steps may have been rebuilt.
  */
-export const ENGINE_VERSION = 2;
+export const ENGINE_VERSION = 3;
 
 /** Pipeline settings the user does not choose in the app (the lab can change them). */
 export const DEFAULT_PIPELINE_SETTINGS: Omit<PipelineSettings, "paintSet" | "medium" | "k" | "crop"> = {
@@ -59,43 +67,35 @@ export const DEFAULT_PIPELINE_SETTINGS: Omit<PipelineSettings, "paintSet" | "med
 };
 
 /**
- * Smallest colour block, as a percentage of the image, for the app's Detail
- * slider (k colours, 4-16). More colours also keep smaller shapes: 0.25 % at
- * 4 colours down to MIN_BLOCK_PERCENT at 16, so a
- * detailed result shows grass blades and the shading on a mushroom cap
- * instead of more colours on the same big blobs.
+ * Tones the Studio's picture is painted in. Many close tones keep the
+ * likeness (mist, stones, branches); the colours list groups them into a few
+ * mixes (PipelineSettings.mixes).
  */
-export function detailMinArea(k: number): number {
-  const t = Math.max(0, Math.min(1, (k - 4) / 12));
-  return Math.round(0.25 * (MIN_BLOCK_PERCENT / 0.25) ** t * 1000) / 1000;
-}
+export const STUDIO_TONES = 30;
+/**
+ * Minimum OKLab distance between tones (see QuantizeOptions.minSeparation).
+ * Close tones are wanted here, and the default 0.06 made k-means fold and
+ * restart dozens of times at 30 tones (4 s instead of 0.15 s).
+ */
+export const STUDIO_SEPARATION = 0.04;
 
 /**
- * Smallest block at the highest detail, in every style (% of the image,
- * about 135 px of a 600 x 450 image). Smaller blocks add hundreds of
- * regions, each two SVG paths on the step screens, without adding anything
- * a beginner would paint.
+ * Pipeline settings for a Studio block style with this many mixes (4-16).
+ * See BlockStyle. Clusters smooth the photo only lightly, like a
+ * paint-by-numbers chart; Poster smooths more, for flatter shapes; Regions
+ * use superpixels.
  */
-export const MIN_BLOCK_PERCENT = 0.05;
-
-/**
- * Pipeline settings for a block style at a Detail level (k colours, 4-16).
- * See BlockStyle. Poster keeps blocks half the size of the others (never
- * below MIN_BLOCK_PERCENT), and
- * regions use smaller superpixels as detail goes up.
- */
-export function styleSettings(style: BlockStyle, k: number): Pick<PipelineSettings, "smoother" | "radius" | "blur" | "slicSize" | "minAreaPercent"> {
-  const minAreaPercent = detailMinArea(k);
+export function styleSettings(style: BlockStyle, mixes: number): Pick<
+  PipelineSettings, "smoother" | "radius" | "blur" | "slicSize" | "minAreaPercent" | "k" | "mixes" | "separation"
+> {
+  const base = { k: STUDIO_TONES, mixes, separation: STUDIO_SEPARATION, slicSize: 8 };
   switch (style) {
     case "poster":
-      return {
-        smoother: "kuwahara", radius: 2, blur: 0, slicSize: 12,
-        minAreaPercent: Math.max(MIN_BLOCK_PERCENT, Math.round((minAreaPercent / 2) * 1000) / 1000),
-      };
+      return { ...base, smoother: "kuwahara", radius: 3, blur: 1, minAreaPercent: 0.05 };
     case "regions":
-      return { smoother: "slic", radius: 3, blur: 0, slicSize: Math.round(14 - ((Math.max(4, Math.min(16, k)) - 4) / 12) * 6), minAreaPercent };
+      return { ...base, smoother: "slic", radius: 3, blur: 0, minAreaPercent: 0.02 };
     default:
-      return { smoother: "kuwahara", radius: 3, blur: 1, slicSize: 12, minAreaPercent };
+      return { ...base, smoother: "kuwahara", radius: 1, blur: 0, minAreaPercent: 0.01 };
   }
 }
 
@@ -145,6 +145,8 @@ export type PipelineResult = {
   /** Merged swatches, dark to light, each with a recipe. */
   palette: Swatch[];
   regionCount: number;
+  /** Distinct mixes the tones allow (look-alikes merged): the most `mixes` can show. */
+  maxMixes: number;
   /** Painting steps: the sketch first, then colour layers in medium order. */
   steps: Step[];
   /** Colour-block regions as outlines in their palette colour, for the step layers. */
